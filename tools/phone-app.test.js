@@ -275,10 +275,13 @@ async function boot(options = {}) {
   window.eval(fs.readFileSync(path.join(ROOT, 'verify.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'budget.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'memory.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'approvals.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'toolselect.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'briefing.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'));
   await wait(180);
 
-  return { dom, window, rec, tts, calls, live: liveSocket, audio: audioLog, toasts, $: (id) => window.document.getElementById(id) };
+  return { dom, window, rec, tts, calls, live: liveSocket, audio: audioLog, toasts, $: (id) => window.document.getElementById(id), $$: (sel) => Array.from(window.document.querySelectorAll(sel)) };
 }
 
 function submit(window, text) {
@@ -1574,6 +1577,53 @@ function submit(window, text) {
   b.rec.last.say('ruko');
   await wait(400);
   b.dom.window.close();
+
+  /* 7. the opening briefing is spoken, is in "sir" style, and is not a list */
+  b = await boot({ seed: { jenni_notes_v1: JSON.stringify([{ text: 'SA1 moderation file check karna', cat: 'task', due: new Date().toISOString().slice(0, 10), ts: Date.now() }]) } });
+  await wait(400);
+  const brief = b.$$('.msg--jenni').map((n) => n.textContent).join(' ');
+  ok(/sir/i.test(brief), 'the opening briefing addresses the owner as sir', brief.slice(0, 90));
+  ok(/moderation/i.test(brief), 'it names the day\'s real task', brief.slice(0, 90));
+  ok(!/^\s*[-•*]/m.test(brief), 'it is written as speech, not as bullets');
+  ok(b.tts.spoken.some((t) => /moderation|kaam/i.test(t.text)), 'voice is on, so the briefing is actually spoken', b.tts.spoken.map((t) => t.text.slice(0, 30)).join(' | '));
+  b.dom.window.close();
+
+  /* 8. asking for it on purpose answers from local data, with no model call */
+  b = await boot({});
+  b.$('btnVoice').click();
+  await wait(150);
+  const beforeAsk = b.calls.filter((c) => c.url.includes('chat/completions')).length;
+  b.rec.last.say('briefing sunao');
+  await wait(400);
+  const afterAsk = b.calls.filter((c) => c.url.includes('chat/completions')).length;
+  ok(afterAsk === beforeAsk, 'a requested briefing costs zero model calls', beforeAsk + '→' + afterAsk);
+  ok(b.tts.spoken.some((t) => /Good (morning|afternoon|evening)|Namaste sir/i.test(t.text)), 'it is read aloud immediately', b.tts.spoken.slice(-1)[0] && b.tts.spoken.slice(-1)[0].text);
+  b.rec.last.say('ruko');
+  await wait(300);
+  b.dom.window.close();
+
+  /* 9. a remembered permission is listed, is revocable, and a tainted turn ignores it */
+  const gmailGrant = [{ key: 'gmail_draft:domain:bihar.gov.in', action: 'gmail_draft', scope: 'domain:bihar.gov.in', decision: 'always', uses: 0, made: Date.now(), last: Date.now(), expires: Date.now() + 86400000 }];
+  b = await boot({ seed: { jenni_grants_v1: JSON.stringify(gmailGrant) } });
+  b.window.document.querySelector('[data-tab="setup"]').click();
+  await wait(300);
+  const grantText = b.$('grantList').textContent;
+  ok(/bihar\.gov\.in/.test(grantText), 'a remembered grant is listed in plain words', grantText.replace(/\s+/g, ' ').slice(0, 80));
+  const revoke = Array.from(b.$('grantList').querySelectorAll('button')).find((x) => /Bhool/.test(x.textContent));
+  ok(Boolean(revoke), 'it has a one-tap revoke');
+  if (revoke) { revoke.click(); await wait(60); }
+  ok(JSON.parse(b.window.localStorage.getItem('jenni_grants_v1') || '[]').length === 0, 'revoking removes it for good');
+  ok(/Koi hamesha-wala permission nahi/.test(b.$('grantList').textContent), 'the empty state explains what it means');
+  b.dom.window.close();
+
+  /* 10. the service worker actually ships the new modules */
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  for (const file of ['approvals.js', 'toolselect.js', 'briefing.js']) {
+    ok(sw.includes("'./" + file + "'"), file + ' is precached (offline still works)');
+  }
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const order = ['voices.js', 'approvals.js', 'toolselect.js', 'briefing.js', 'app.js'].map((f) => html.indexOf('./' + f));
+  ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), 'scripts load before app.js, in dependency order');
 
   console.log('\n' + checks + ' checks, ' + (checks - failures) + ' passed' + (failures ? ', ' + failures + ' FAILED' : ''));
   process.exit(failures ? 1 : 0);

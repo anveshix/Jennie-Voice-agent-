@@ -23,6 +23,7 @@
     activity: 'jenni_activity_v1', // weekly rhythm of the owner's work
     summary: 'jenni_summary_v1',   // rolling recap of trimmed chat turns
     actions: 'jenni_actions_v1',   // audit trail of what Jenni did
+    grants: 'jenni_grants_v1',     // remembered "always allow" decisions (approvals.js)
     evals: 'jenni_evals_v1',       // self-test history
     autonomy: 'jenni_autonomy_v1', // ask | smart | auto
     backup: 'jenni_backup_v1',     // last Drive backup info
@@ -68,6 +69,9 @@
   const GOOGLE = window.JENNI_GOOGLE;
   const AUDIO = window.JENNI_AUDIO;
   const VOICES = window.JENNI_VOICES;
+  const APPROVALS = window.JENNI_APPROVALS;
+  const TOOLSELECT = window.JENNI_TOOLSELECT;
+  const BRIEFING = window.JENNI_BRIEFING;
   const PRO = window.JENNI_PROACTIVE;
   const EVALS = window.JENNI_EVALS;
   const AGENT = window.JENNI_AGENT || {};
@@ -1020,15 +1024,58 @@
 
   function auditPush(entry) { secSet(LS.actions, [entry].concat(secGet(LS.actions, [])).slice(0, 100)); }
 
-  function askApproval({ name, args, tainted }) {
-    const what = {
+  /* Permission memory (approvals.js, after OpenJarvis's approval_store).
+     A remembered grant covers one narrow scope — a mail domain, an event title —
+     never "this tool forever". External work in a tainted turn always asks. */
+  const loadGrants = () => (APPROVALS ? APPROVALS.prune(readJson(LS.grants, [])) : []);
+  const saveGrants = (list) => writeJson(LS.grants, list);
+
+  function approvalWhat(name, args) {
+    return {
       gmail_draft: `Gmail DRAFT banana — To: ${args.to}, Subject: ${args.subject}`,
       calendar_create_event: `Calendar me event: "${args.title}" @ ${args.start}`,
       delegate_nevermind: `NeverMind agents ko kaam dena: ${String(args.request).slice(0, 120)}`,
       forget: `Memory se hataana: "${args.text}"`,
-      correct_memory: `Memory badalna: "${args.wrong}" → "${args.right}"`
+      correct_memory: `Memory badalna: "${args.wrong}" → "${args.right}"`,
+      add_task: `Task add karna: "${String(args.title || '').slice(0, 80)}"`,
+      complete_task: `Task pura mark karna: "${String(args.title || '').slice(0, 80)}"`,
+      remember: `Yaad rakhna: "${String(args.fact || '').slice(0, 80)}"`,
+      make_document: `Document banana: ${args.type}`
     }[name] || `${name} (${JSON.stringify(args).slice(0, 100)})`;
-    return Promise.resolve(window.confirm('Jenni ye karna chahti hai:\n• ' + what + (tainted ? '\n\n(Dhyan: ye mail/web/calendar se padhe content ke baad aaya hai — pehchaan lo ki ye aapki hi marzi hai.)' : '') + '\n\nAllow?'));
+  }
+
+  const taintedNote = (tainted) => (tainted ? '\n\n(Dhyan: ye mail/web/calendar se padhe content ke baad aaya hai — pehchaan lo ki ye aapki hi marzi hai.)' : '');
+
+  /**
+   * Ask, unless a grant already covers this exact call.
+   * @returns {Promise<boolean>}
+   */
+  function askApproval({ name, args, tainted }) {
+    const turn = { tainted };
+    if (!APPROVALS) {   // module missing: keep the old strict behaviour
+      return Promise.resolve(window.confirm('Jenni ye karna chahti hai:\n• ' + approvalWhat(name, args || {}) + '\n\nAllow?'));
+    }
+    const grants = loadGrants();
+    const hit = APPROVALS.find(grants, name, args, { turn });
+    if (hit) {
+      saveGrants(APPROVALS.consumed(grants, hit.key));
+      auditPush({ at: now(), tool: name, args: '', risk: 'granted', decision: 'auto (grant)', ok: true });
+      return Promise.resolve(true);
+    }
+    const what = approvalWhat(name, args || {});
+    // "Always" is only honest when we can name the narrower thing it covers.
+    const canRemember = APPROVALS.rememberable(name, turn) && Boolean(APPROVALS.keyOf(name, args || {}));
+    const ok = window.confirm('Jenni ye karna chahti hai:\n• ' + what + taintedNote(tainted)
+      + (canRemember ? '\n\nOK = sirf is baar. Cancel = nahi.' : '\n\nAllow?'));
+    if (!ok) return Promise.resolve(false);
+    if (!canRemember) return Promise.resolve(true);
+    // A second, explicit question makes "always" a decision rather than a reflex.
+    const scope = APPROVALS.label({ action: name, scope: APPROVALS.scopeOf(name, args) });
+    if (window.confirm('Is kaam ko hamesha isi tarah karne dena?\n• ' + (scope || what) + '\n\n(Theek hai = hamesha. Cancel = sirf is baar.)')) {
+      saveGrants(APPROVALS.remember(grants, name, args, { turn }));
+      toast('Yaad rakh liya sir — Setup me kabhi bhi hata sakte hain.');
+    }
+    return Promise.resolve(true);
   }
 
   function googleReady() {
@@ -1130,11 +1177,26 @@
 
   const looksLikeToolUnsupported = (e) => /tool|function|tool_choice/i.test(String(e && e.message)) && !/key|quota|limit/i.test(String(e && e.message));
 
+  /* Only the tools this turn could need (toolselect.js, after OpenJarvis's lazy
+     tool registry). A missing tool costs correctness; a wasted schema costs
+     free-tier tokens, so the selector errs towards sending everything. */
+  function toolBoxFor(text) {
+    const full = getToolbox();
+    if (!TOOLSELECT) return full;
+    const allowed = TOOLSELECT.select(text, full.names());
+    const keep = new Set(allowed);
+    return {
+      names: () => full.names().filter((n) => keep.has(n)),
+      specs: () => full.specs().filter((s) => keep.has(s.function.name)),
+      execute: (call, t) => full.execute(call, t)
+    };
+  }
+
   async function runToolTurn(clean, repoContext, turn) {
     const out = await TOOLS.runLoop({
       chat: (msgs, tools) => askProvider(msgs, Object.assign({ raw: true, maxTokens: 700 }, tools ? { tools } : {})),
       messages: conversationForApi(clean + repoContext),
-      toolbox: getToolbox(),
+      toolbox: toolBoxFor(clean),
       turn
     });
     return out.text;
@@ -1685,9 +1747,16 @@
   const loadVoiceCfg = () => (VOICES ? VOICES.normalizeConfig(secGet(LS.voicecfg, {})) : { tts: { engine: 'browser' }, stt: { engine: 'default' } });
   let extPlayer = null;
 
+  /* Backend policy (voices.js chooseTts/chooseStt, after OpenJarvis's
+     speech/_tts_discovery.py): preferred engine first, then a local-first list,
+     and an engine that failed once is not retried this session. */
+  const voiceTried = { tts: new Set(), stt: new Set() };
+
   function externalTts() {
     if (!VOICES || voice.extFailed) return null;
-    const tts = VOICES.createTts(loadVoiceCfg().tts);
+    const pick = VOICES.chooseTts ? VOICES.chooseTts(loadVoiceCfg(), voiceTried.tts) : null;
+    if (pick && pick.engine === 'browser') return null;
+    const tts = pick ? VOICES.createTts(pick.cfg) : VOICES.createTts(loadVoiceCfg().tts);
     if (!tts) return null;
     extPlayer = extPlayer || VOICES.createPlayer({});
     return { tts, player: extPlayer };
@@ -1695,6 +1764,11 @@
   function externalStt() {
     if (!VOICES || voice.sttFailed) return null;
     const c = loadVoiceCfg();
+    if (VOICES.chooseStt) {
+      const pick = VOICES.chooseStt(c, voiceTried.stt);
+      if (!pick || pick.engine === 'default') return null;
+      return VOICES.createStt(pick.cfg, c.tts);
+    }
     return VOICES.createStt(c.stt, c.tts);
   }
   function stopEngines() {
@@ -1733,6 +1807,7 @@
           if (!error) { resolve(true); return; }
           if (!voice.extFailed) toast(error.message + ' — phone ki awaaz par laut rahi hoon', true);
           voice.extFailed = true;
+          voiceTried.tts.add(ext.tts.engine);      // never re-try the same failing engine this session
           ext.player.whenIdle().then(() => browserChunk(clean)).then(resolve);
         }
       });
@@ -2096,7 +2171,11 @@
     const ext = externalStt();
     if (ext) {
       try { return await ext.transcribe(blob, { lang: voice.lang }); }
-      catch (error) { voice.sttFailed = true; throw new Error(error.message + ' — ab default sunne wala tareeka chalega.'); }
+      catch (error) {
+        voiceTried.stt.add(ext.engine);
+        voice.sttFailed = true;
+        throw new Error(error.message + ' — ab default sunne wala tareeka chalega.');
+      }
     }
     if (cfg && (cfg.transcribe === 'chat' || (!cfg.transcribe && isGemini(cfg)))) return transcribeViaChat(blob);
     if (!cfg || !cfg.transcribe) {
@@ -2498,6 +2577,16 @@
       return;
     }
 
+    // "Briefing sunao" is answered locally — it is her own data, already computed.
+    if (BRIEFING && BRIEFING.wants(norm) && voiceEnabled()) {
+      voice.cooldownUntil = now() + 400;
+      setTranscript(text, true);
+      state.chat.push({ role: 'me', text });
+      briefNow({ speak: true, force: true });
+      paintChat();
+      return;
+    }
+
     if (now() < voice.cooldownUntil) return;
     if (norm === voice.lastHandled && now() - (voice.lastHandledAt || 0) < 8000) return;
     voice.lastHandled = norm;
@@ -2582,7 +2671,9 @@
   async function refreshEvents() {
     if (!googleReady() || now() - suggestState.at < 30 * 60000) return;
     suggestState.at = now();
-    try { suggestState.events = await googleClient().events(1, now()); } catch (e) { suggestState.events = []; }
+    try { suggestState.events = await googleClient().events(1, now()); suggestState.eventsFailed = false; }
+    catch (e) { suggestState.events = []; suggestState.eventsFailed = true; }
+    if (typeof upgradeBriefWithCalendar === 'function') upgradeBriefWithCalendar();
   }
   function paintSuggestions() {
     const host = $('suggestStrip');
@@ -2627,6 +2718,23 @@
   }
 
   /* ── agent mode: autonomy, audit trail, self-test ───────────────────────── */
+  function paintGrants() {
+    const host = $('grantList'); if (!host) return;
+    host.textContent = '';
+    const grants = loadGrants();
+    if (APPROVALS) saveGrants(grants);          // persist the prune
+    grants.forEach((g) => {
+      const row = document.createElement('div'); row.className = 'row row--between';
+      const what = document.createElement('span'); what.textContent = (APPROVALS ? APPROVALS.label(g) : g.key);
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'btn btn--small'; del.textContent = 'Bhool jao';
+      del.addEventListener('click', () => { saveGrants(APPROVALS.forget(loadGrants(), g.key)); paintGrants(); toast('Hata diya sir.'); });
+      row.appendChild(what); row.appendChild(del);
+      host.appendChild(row);
+    });
+    if (!host.children.length) host.innerHTML = '<p class="empty">Koi hamesha-wala permission nahi. Har baar puchungi.</p>';
+  }
+
   function paintActionLog() {
     const host = $('actionLog'); if (!host) return;
     host.textContent = '';
@@ -3493,7 +3601,7 @@
     if (name === 'drive') { paintDrive(); listDriveFiles(); paintBackupStatus(); }
     if (name === 'setup') fillSetupForm();
     if (name === 'office') paintOffice();
-    if (name === 'setup') { paintActionLog(); paintNotes(); paintVoiceEngineForm(); }
+    if (name === 'setup') { paintActionLog(); paintGrants(); paintNotes(); paintVoiceEngineForm(); }
     rememberScreen(name);
     if (!options.silent) setHash(name);
     paintTabs();
@@ -4325,15 +4433,65 @@
     el.style.height = Math.min(el.scrollHeight, 132) + 'px';
   }
 
-  /* Once a day, the first time the app opens unlocked: tasks due or overdue.
-     Local only — no model call, so it costs nothing and works offline. */
+  /* Once a day, the first time the app opens unlocked: the day's briefing.
+     Local only — no model call — so it costs nothing and works offline. It is
+     written to be heard (briefing.js) and spoken when voice is on. */
+  const BRIEF_SPOKEN = 'jenni_brief_spoken';
+  const briefState = { day: '', text: '', speaks: false, spoken: false, upgraded: false };
+
+  /**
+   * @param {{speak?: boolean, force?: boolean}} opts
+   *   force = the owner asked for it, so even an empty day gets an answer.
+   *   Unprompted, a day with nothing on it stays quiet — "good morning, nothing
+   *   to do" is noise, and it would steal the greeting on every fresh install.
+   */
+  function briefNow({ speak: speakIt, force } = {}) {
+    if (!BRAIN || !BRIEFING) return '';
+    const events = (suggestState.events || []).map((e) => ({ title: e.title, start: e.start }));
+    const b = BRIEFING.compose({ tasks: loadNotes(), events, now: now(), calendarDown: Boolean(suggestState.eventsFailed) });
+    if (!b.text || (b.empty && !force)) return '';
+    state.chat.push({ role: 'jenni', text: b.text });
+    persist('chat');
+    try { localStorage.setItem('jenni_brief_text', b.text); } catch (e) { /* ignore */ }
+    if (speakIt && voiceEnabled()) speak(b.text);
+    return b.text;
+  }
+
   function maybeBrief() {
-    if (!BRAIN) return;
-    const day = new Date().toISOString().slice(0, 10);
+    if (!BRAIN || !BRIEFING) return;
+    const day = todayIso();
     try { if (localStorage.getItem('jenni_brief_day') === day) return; } catch (e) { return; }
-    const text = BRAIN.briefing(loadNotes());
     try { localStorage.setItem('jenni_brief_day', day); } catch (e) { /* ignore */ }
-    if (text) { state.chat.push({ role: 'jenni', text }); persist('chat'); }
+    let lastSpoken = 0;
+    try { lastSpoken = Number(localStorage.getItem(BRIEF_SPOKEN) || 0); } catch (e) { lastSpoken = 0; }
+    briefState.speaks = BRIEFING.shouldSpeak({ now: now(), lastSpoken, voiceOn: voiceEnabled() });
+    if (briefState.speaks) { try { localStorage.setItem(BRIEF_SPOKEN, String(now())); } catch (e) { /* ignore */ } }
+    const text = briefNow({ speak: briefState.speaks });
+    briefState.day = day;
+    briefState.text = text;
+    if (briefState.speaks) briefState.spoken = true;
+  }
+
+  /* The first brief is written before the calendar is fetched — when events
+     arrive, upgrade it (a 9 am meeting outranks an undated task). Only today's
+     first brief is upgraded, and only if it was the one just written. */
+  function upgradeBriefWithCalendar() {
+    if (briefState.upgraded || !briefState.day || briefState.day !== todayIso()) return;
+    if (!Array.isArray(suggestState.events) || !suggestState.events.length) { briefState.upgraded = true; return; }
+    briefState.upgraded = true;
+    let oldText = '';
+    try { oldText = localStorage.getItem('jenni_brief_text') || ''; } catch (e) { oldText = ''; }
+    const before = oldText || briefState.text;
+    const after = BRIEFING.compose({ tasks: loadNotes(), events: suggestState.events, now: now() }).text;
+    if (!after || after === before) return;
+    // rewrite the bubble in place instead of adding a second briefing
+    const idx = state.chat.map((m) => m.text).lastIndexOf(before);
+    if (idx >= 0) state.chat[idx] = { role: 'jenni', text: after };
+    else state.chat.push({ role: 'jenni', text: after });
+    persist('chat');
+    paintChat();
+    if (briefState.spoken && voiceEnabled()) speak('Sir, ek update: ' + after);
+    try { localStorage.setItem('jenni_brief_text', after); } catch (e) { /* ignore */ }
   }
 
   function showApp(options = {}) {

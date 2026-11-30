@@ -340,6 +340,32 @@ in the browser (`docs/agent.js`, plain localStorage, no server):
 - **Small talk is not "fixed".** A greeting answered in one line stays one call — the reflect pass is
   skipped for it, so the extra round-trip only buys something on real questions.
 
+## Borrowed from OpenJarvis: permission memory, cheaper tools, a spoken briefing
+
+[OpenJarvis](https://github.com/open-jarvis/OpenJarvis) is Stanford's local-first personal-agent
+framework — 181k lines of Python, a CLI and a desktop shell. Jenni is the opposite shape: one
+static PWA on a phone, no server. So the **patterns** were ported, not the code. Full ledger,
+including what was deliberately left out, is in
+[`docs/OPENJARVIS-NOTES.md`](docs/OPENJARVIS-NOTES.md).
+
+- **Permission memory, scoped by the actual argument** (`docs/approvals.js`). One "always allow"
+  covers *one narrow thing* — a mail **domain**, an event **title** word — never "this tool
+  forever". So a grant for drafts to `bihar.gov.in` never silently covers a draft to a parent.
+  Anything read from mail/web/GitHub makes the turn **tainted**, and a tainted turn ignores every
+  grant. Grants expire (~4 months), stop applying after 200 uses, and are listed with a one-tap
+  **Bhool jao** in Setup.
+- **Send only the tools a turn needs** (`docs/toolselect.js`). All 15 schemas were ~1,400 tokens on
+  every tool-capable turn, on a free tier. Core tools always travel; others join on a keyword.
+  When nothing matches, or the ask is long, the selector sends **everything** — a missing tool is
+  far worse than a wasted token.
+- **A briefing written to be heard** (`docs/briefing.js`). The honourific lands 2–3 times per
+  briefing (greeting, middle, close) and never in every sentence — from OpenJarvis's own
+  `jarvis.md` persona note. Most urgent first, three items at most, no markdown, and a broken
+  calendar is skipped silently rather than narrated. All local: it works offline and costs nothing.
+- **Local-first voice backends** (`docs/voices.js` `chooseTts` / `chooseStt`). Preferred engine
+  first, then a free-first fallback list; an engine that failed once is **not retried** this
+  session, and a voice id is never carried to a different backend.
+
 ## Privacy and limits
 
 - Each chat request sends the user's message and recent turns from the current tab to the configured AI provider. The conversation stays in tab memory only; it is not written to the app's server or browser storage.
