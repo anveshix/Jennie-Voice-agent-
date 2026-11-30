@@ -2597,7 +2597,7 @@
   async function handleVoiceInput(rawText) {
     const text = String(rawText || '').trim();
     if (!text) return;
-    const norm = text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').trim();
+    const norm = text.toLowerCase().replace(/[^\p{L}\p{N}\p{M}\s]/gu, '').trim();
     if (!norm) return;
 
     // Stop words are checked first and always win — the mic often hears the

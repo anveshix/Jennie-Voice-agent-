@@ -455,7 +455,7 @@
     [/^(thanks|thank you|shukriya|dhanyavaad)\b/, 'Koi baat nahi sir. Aur kuch kaam ho to boliye.']
   ];
   function quickReply(text) {
-    const t = String(text || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    const t = String(text || '').toLowerCase().replace(/[^\p{L}\p{N}\p{M}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
     if (!t || t.split(' ').length > 4) return '';
     const hit = QUICK.find(([re]) => re.test(t));
     return hit ? hit[1] : '';

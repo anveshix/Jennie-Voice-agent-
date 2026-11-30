@@ -92,16 +92,42 @@
     return { name, description: field('description'), body: m[2].trim().slice(0, 4000) };
   }
 
-  const STOP = new Set('the a an and or to of in for with use when this that you your is are be it on as by from if can how do user skill skills'.split(' '));
-  const words = (s) => String(s || '').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
+  const STOP = new Set('the a an and or to of in for with use when this that you your is are be it on as by from if can how do user skill skills'.split(' ')
+    .concat(['के', 'का', 'की', 'को', 'में', 'से', 'और', 'है', 'हैं', 'पर', 'यह', 'वह', 'जो', 'कि', 'भी', 'लिए', 'साथ', 'एक', 'कर', 'करने', 'करना']));
+  // A Hindi word is often two characters ("मेल", "अंक"), so the floor is 2 —
+  // with a Devanagari-aware length rule: ASCII still needs 3.
+  const words = (s) => (String(s || '').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || []).filter((w) => (/[\u0900-\u097f]/.test(w) ? w.length >= 2 : w.length >= 3));
+
+  /* The owner asks in Hindi, packs are written in English. Without a bridge the
+     two vocabularies never meet and an installed pack looks "broken". */
+  const HI_EN = {
+    'नोटिस': 'notice', 'सूचना': 'notice circular', 'परिपत्र': 'circular notice',
+    'आवेदन': 'application letter', 'पत्र': 'letter', 'छुट्टी': 'leave', 'अवकाश': 'leave',
+    'रोस्टर': 'roster', 'ड्यूटी': 'duty roster', 'रूटीन': 'routine timetable',
+    'समय': 'timetable time', 'सारणी': 'timetable', 'मेल': 'mail email', 'ईमेल': 'email mail',
+    'पाठ': 'lesson', 'योजना': 'plan lesson', 'परिणाम': 'result marks', 'अंक': 'marks result',
+    'विश्लेषण': 'analysis', 'प्रश्न': 'question paper', 'पत्रक': 'worksheet',
+    'परीक्षा': 'exam test', 'गृहकार्य': 'homework', 'कार्य': 'work task',
+    'अनुपालन': 'compliance', 'शुल्क': 'fee', 'उपस्थिति': 'attendance',
+    'सूची': 'list register', 'रिपोर्ट': 'report', 'बैठक': 'meeting'
+  };
+  const bridge = (text) => String(text || '').replace(/[\u0900-\u097f]+/g, (w) => (HI_EN[w] ? ' ' + HI_EN[w] + ' ' : ' ' + w + ' '));
 
   function matchPacks(text, packs, max = 2) {
-    const q = new Set(words(text).filter((w) => !STOP.has(w)));
+    const q = new Set(words(bridge(text)).filter((w) => !STOP.has(w)));
     return (packs || []).map((p) => {
       const hay = new Set(words(p.name + ' ' + p.description).filter((w) => !STOP.has(w)));
       let score = 0; hay.forEach((w) => { if (q.has(w)) score += 1; });
-      return { p, score };
-    }).filter((x) => x.score >= 2).sort((a, b) => b.score - a.score).slice(0, max).map((x) => x.p);
+      // "direct" has to be judged after the bridge: the query is Hindi, the
+      // pack is English, so comparing raw Hindi words against English hay
+      // would never call a match direct.
+      return { p, score, direct: words(bridge(text)).some((w) => hay.has(w)) };
+    })
+      // One strong hit is enough: the name itself ("notice" in "notice-writer",
+      // or a Hindi word bridged to it) says more than three stray description
+      // words. Score 2 still wins outright.
+      .filter((x) => x.score >= 2 || (x.score >= 1 && x.direct))
+      .sort((a, b) => b.score - a.score).slice(0, max).map((x) => x.p);
   }
 
   /** Read every SKILL.md of a public repo (root or skills/<name>/). */

@@ -37,7 +37,7 @@
 
   function normalise(text) {
     return String(text || '').toLowerCase()
-      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .replace(/[^\p{L}\p{N}\p{M}\s]/gu, ' ')
       .replace(/\s+/g, ' ')
       .trim();
   }
@@ -73,13 +73,19 @@
   /* ── memory: what Jenni keeps about the user ──────────────────────────── */
 
   const FACT_PATTERNS = [
-    { kind: 'name', re: /\b(?:mera naam|my name is|main)\s+([A-Z][\p{L}]{2,20})\s+(?:hoon|hu|hun|hai)\b/u, weight: 0.95 },
-    { kind: 'name', re: /\b(?:mera naam|my name is)\s+([A-Z][\p{L}]{2,20})\b/u, weight: 0.95 },
-    { kind: 'place', re: /\b(?:main|i live in|i am from|rehta hoon|rehti hoon|se hoon)\s+([\p{L}]{3,20})\s+(?:me|mein|se)\b/u, weight: 0.8 },
+    // A Hindi name is not [A-Z]-initial and has no \b to lean on, so the
+    // Devanagari forms are matched explicitly instead of by a generic pattern.
+    { kind: 'name', re: /\b(?:mera naam|my name is|main)\s+([A-Z][\p{L}\p{M}]{2,20})\s+(?:hoon|hu|hun|hai)\b/u, weight: 0.95 },
+    { kind: 'name', re: /\b(?:mera naam|my name is)\s+([A-Z][\p{L}\p{M}]{2,20})\b/u, weight: 0.95 },
+    { kind: 'name', re: /(?:मेरा नाम(?: है)?)[\s:：]*([\u0900-\u097f][\u0900-\u097f\s]{1,24}?)\s*(?:है|हूं|हूँ)?$/u, weight: 0.95 },
+    { kind: 'place', re: /\b(?:main|i live in|i am from|rehta hoon|rehti hoon|se hoon)\s+([\p{L}\p{M}]{3,20})\s+(?:me|mein|se)\b/u, weight: 0.8 },
+    { kind: 'place', re: /(?:मैं|में)\s+([\u0900-\u097f]{2,20})\s+से\s+(?:हूं|हूँ|हू|है)/u, weight: 0.8 },
     { kind: 'age', re: /\b(?:meri umar|main|i am|i'm)\s+(\d{1,2})\s+(?:saal|years?)\b/u, weight: 0.85 },
+    { kind: 'age', re: /(?:मेरी उमर|मेरी उम्र|मैं)\s+(\d{1,2})\s*(?:साल|वर्ष)/u, weight: 0.85 },
     { kind: 'study', re: /\b(class|college|school|university|course|semester|exam)\s*[:：-]?\s*([\p{L}\p{N}][\p{L}\p{N}\s]{1,30})/u, weight: 0.7 },
     { kind: 'goal', re: /\b(i want to|mera goal|mera sapna|i am preparing for|target)\s+([^.!?\n]{4,60})/iu, weight: 0.75 },
     { kind: 'like', re: /\b(mujhe|i)\s+([^.!?\n]{2,30})\s+(?:pasand|like)\b/iu, weight: 0.6 },
+    { kind: 'like', re: /(?:मुझे|मैं)\s+([^.!?\n]{2,30}?)\s+(?:पसंद|पसन्द)/u, weight: 0.6 },
     { kind: 'like', re: /\b(?:mera favourite|my favourite|my favorite)\s+([^.!?\n]{2,30})/iu, weight: 0.7 },
     { kind: 'dislike', re: /\b(mujhe|i)\s+([^.!?\n]{2,30})\s+(?:pasand nahi|don't like|do not like)\b/iu, weight: 0.55 },
     { kind: 'language', re: /\b(?:i speak|main)\s+(hindi|english|hinglish|bhojpuri|urdu|marathi|tamil|bengali)\b/iu, weight: 0.8 },

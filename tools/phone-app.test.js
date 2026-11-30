@@ -1323,10 +1323,11 @@ function submit(window, text) {
   b.dom.window.close();
 
   /* self-test runs and reports a score */
-  b = await boot({ script: Array(16).fill('Theek hai.') });
+  const evalCount = require('../docs/evals.js').CASES.length;
+  b = await boot({ script: Array(evalCount).fill('Theek hai.') });
   b.window.document.querySelector('.tab[data-tab="setup"]').click(); await wait(200);
   b.$('btnEval').click(); await wait(1500);
-  ok(/\d+\/16 sahi/.test(b.$('evalResult').textContent), 'the self-test reports a score', b.$('evalResult').textContent);
+  ok(new RegExp('\\d+/' + evalCount + ' sahi').test(b.$('evalResult').textContent), 'the self-test reports a score', b.$('evalResult').textContent);
   ok(JSON.parse(b.window.localStorage.getItem('jenni_evals_v1') || '[]').length === 1, 'self-test history is kept');
   b.dom.window.close();
 

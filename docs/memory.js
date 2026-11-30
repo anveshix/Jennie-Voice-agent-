@@ -15,7 +15,8 @@
   const DAY = 86400000;
   const SINGLE_VALUED = new Set(['name', 'place', 'age', 'language']);   // newer value replaces older
 
-  const tokens = (s) => new Set((String(s || '').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []));
+  const HINDI_STOP = new Set(['के', 'का', 'की', 'को', 'में', 'से', 'और', 'है', 'हैं', 'था', 'थी', 'थे', 'पर', 'यह', 'वह', 'जो', 'कि', 'भी', 'नहीं', 'लिए', 'साथ', 'एक', 'हो', 'कर', 'करने', 'करना']);
+  const tokens = (s) => new Set((String(s || '').toLowerCase().match(/[\p{L}\p{M}\p{N}]{2,}/gu) || []).filter((w) => !HINDI_STOP.has(w)));
   function overlap(a, b) {
     const A = tokens(a), B = tokens(b);
     if (!A.size || !B.size) return 0;
@@ -37,17 +38,32 @@
   const isShortcoming = (text) => SHORTCOMING.some((re) => re.test(String(text || '')));
 
   /* ── recurring tasks ──────────────────────────────────────────────────── */
-  const WD = { sunday: 0, sun: 0, ravivar: 0, monday: 1, mon: 1, somvar: 1, tuesday: 2, tue: 2, mangalvar: 2, wednesday: 3, wed: 3, budhvar: 3, thursday: 4, thu: 4, guruvar: 4, friday: 5, fri: 5, shukravar: 5, saturday: 6, sat: 6, shanivar: 6 };
+  const WD = {
+    sunday: 0, sun: 0, ravivar: 0, monday: 1, mon: 1, somvar: 1, tuesday: 2, tue: 2, mangalvar: 2,
+    wednesday: 3, wed: 3, budhvar: 3, thursday: 4, thu: 4, guruvar: 4, friday: 5, fri: 5, shukravar: 5,
+    saturday: 6, sat: 6, shanivar: 6,
+    // the same days written in Devanagari
+    'रविवार': 0, 'सोमवार': 1, 'मंगलवार': 2, 'बुधवार': 3, 'गुरुवार': 4, 'शुक्रवार': 5, 'शनिवार': 6
+  };
   function parseRepeat(text) {
     const t = String(text || '').toLowerCase();
     let m = t.match(/\b(?:har|every|each)\s+(sunday|monday|tuesday|wednesday|thursday|friday|saturday|ravivar|somvar|mangalvar|budhvar|guruvar|shukravar|shanivar)\b/);
     if (m) return { repeat: 'weekly', weekday: WD[m[1]] };
-    if (/\b(har hafte|weekly|every week|hafte me ek baar|साप्ताहिक)\b/.test(t)) return { repeat: 'weekly' };
-    if (/\b(roz|daily|every day|har din|rozana)\b|रोज़|रोज/.test(t)) return { repeat: 'daily' };
-    if (/\b(har mahine|monthly|every month|masik)\b/.test(t)) return { repeat: 'monthly' };
+    // "हर सोमवार" has no \b to lean on: Devanagari is all word-characters, so
+    // the whole phrase is matched directly.
+    const deva = t.match(/(?:हर|प्रत्येक)\s*(रविवार|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार)/);
+    if (deva) return { repeat: 'weekly', weekday: WD[deva[1]] };
+    if (/\b(har hafte|weekly|every week|hafte me ek baar|साप्ताहिक)\b|हर\s*हफ्ते|हफ्ते\s*में|सप्ताह\s*में/.test(t)) return { repeat: 'weekly' };
+    if (/\b(roz|daily|every day|har din|rozana)\b|रोज़|रोज|हर\s*दिन|रोजाना/.test(t)) return { repeat: 'daily' };
+    if (/\b(har mahine|monthly|every month|masik)\b|हर\s*महीने|महीने\s*में|मासिक/.test(t)) return { repeat: 'monthly' };
     return { repeat: '' };
   }
-  const cleanRepeatWords = (text) => String(text || '').replace(/\b(har|every|each)\s+(sunday|monday|tuesday|wednesday|thursday|friday|saturday|ravivar|somvar|mangalvar|budhvar|guruvar|shukravar|shanivar)\b/ig, '').replace(/\b(har hafte|weekly|every week|roz|daily|every day|har din|rozana|har mahine|monthly|every month)\b/ig, '').replace(/\s+/g, ' ').trim();
+  const cleanRepeatWords = (text) => String(text || '')
+    .replace(/\b(har|every|each)\s+(sunday|monday|tuesday|wednesday|thursday|friday|saturday|ravivar|somvar|mangalvar|budhvar|guruvar|shukravar|shanivar)\b/ig, '')
+    .replace(/(?:हर|प्रत्येक)\s*(रविवार|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार)/g, '')
+    .replace(/\b(har hafte|weekly|every week|roz|daily|every day|har din|rozana|har mahine|monthly|every month)\b/ig, '')
+    .replace(/हर\s*हफ्ते|हफ्ते\s*में|सप्ताह\s*में|हर\s*दिन|रोजाना|रोज़|रोज|हर\s*महीने|महीने\s*में|मासिक/g, '')
+    .replace(/\s+/g, ' ').trim();
 
   /** Next due date (YYYY-MM-DD) strictly after `from`, honouring weekday for weekly. */
   function nextDue(task, fromIso) {

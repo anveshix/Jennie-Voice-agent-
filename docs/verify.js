@@ -33,6 +33,21 @@
       new RegExp(day + '[^\\d\\n]{0,12}(\\d{1,2})(?:st|nd|rd|th)?\\s+([A-Za-z\\u0900-\\u097F]{3,10})\\.?,?\\s+(\\d{4})', 'giu'),
       new RegExp('(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{4})\\s*[\\(,]\\s*' + day, 'giu')
     ];
+    /* Any d/m/y or d-m-y on its own — most Indian school documents write
+       "दिनांक: 31/11/2026" with no weekday at all, and a 31 November notice
+       used to pass every check. Only validity is judged here; weekday agreement
+       needs a weekday to compare against, and the passes below do that. */
+    const bare = /(?<![\d\/.-])(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})(?![\d])/gu;
+    let bm;
+    while ((bm = bare.exec(text))) {
+      const d = Number(bm[1]), mo = Number(bm[2]), y = Number(bm[3]);
+      if (mo > 12 || mo < 1 || d < 1) { issues.push({ level: 'error', code: 'bad-date', msg: `Date "${bm[0]}" valid nahi hai.` }); continue; }
+      const probe = new Date(Date.UTC(y, mo - 1, d));
+      if (probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) {
+        issues.push({ level: 'error', code: 'bad-date', msg: `${bm[0]}: ${mo} mahine me ${d} tareekh hoti hi nahi.` });
+      }
+    }
+
     patterns.forEach((re, pi) => {
       let m;
       while ((m = re.exec(text))) {
@@ -46,7 +61,10 @@
           if (!mo) continue;
         } else { [, d, mo, y, wd] = m; }
         const date = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d)));
-        if (date.getUTCMonth() !== Number(mo) - 1 || Number(mo) > 12) { issues.push({ level: 'error', code: 'bad-date', msg: `Date "${m[0].trim()}" valid nahi hai.` }); continue; }
+        // Rollover must be caught too: 31/11 becomes 1 December without a
+        // complaint, so compare the *day* and the year as well as the month.
+        const rolled = date.getUTCMonth() !== Number(mo) - 1 || date.getUTCDate() !== Number(d) || date.getUTCFullYear() !== Number(y);
+        if (rolled || Number(mo) > 12 || Number(d) < 1) { issues.push({ level: 'error', code: 'bad-date', msg: `Date "${m[0].trim()}" valid nahi hai.` }); continue; }
         const idx = weekdayIndex(wd);
         if (idx >= 0 && idx !== date.getUTCDay()) {
           issues.push({ level: 'error', code: 'weekday', msg: `${m[0].trim()}: ${d}/${mo}/${y} ko asal me ${WD_EN[date.getUTCDay()]} padta hai.`, fix: WD_EN[date.getUTCDay()] });

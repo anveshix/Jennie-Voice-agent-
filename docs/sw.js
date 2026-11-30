@@ -2,7 +2,7 @@ importScripts('./brain.js', './remind-store.js');
 
 /* Offline shell for the phone app. Only same-origin GETs are cached; provider
    and Google API calls always go to the network. */
-const CACHE = 'jenni-phone-v19';
+const CACHE = 'jenni-phone-v20';
 const FILES = ['./', './index.html', './app.css', './net.js', './fast.js', './persona.js', './live.js', './security.js', './docs.js', './github.js', './agent.js', './office.js', './memory.js', './budget.js', './verify.js', './tools.js', './google.js', './proactive.js', './evals.js', './audio.js', './voices.js', './approvals.js', './toolselect.js', './briefing.js', './brain.js', './remind-store.js', './connectors.js', './app.js', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
