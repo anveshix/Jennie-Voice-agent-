@@ -1,0 +1,108 @@
+# Jenni — aage kya, aur kyun
+
+Teen galtiyan is baar mili jo pehle se maujood thi (ab theek hain, `656eba9`).
+Woh is baat ka saboot hain ki agli priority **nayi feature nahi, bharosa** hai:
+jo cheez kaam nahi kar rahi, use pata hona chahiye. Isliye neeche ka kram
+"feature" se nahi, "kitna bharosa" se shuru hota hai.
+
+Har item ke saath: kya, kyun, kitna kaam, aur kaise pata chalega ki ho gaya.
+
+---
+
+## 1. Jo abhi theek kiya (sandarbh)
+
+| Galti | Kitni der se thi | Asar |
+| --- | --- | --- |
+| `norm()` Devanagari matras ko punctuation samajh kar hata raha tha | tab se jab se fast path bana | Hindi me bolne par **koi bhi** instant reply kaam nahi karta tha — har greeting model ko jaati thi |
+| `isStopWord()` sirf Latin | tab se | "रुको" bolne par woh rukti nahi thi |
+| Ek dropped socket = Live hamesha off | Live launch se | mobile network ki ek jhalak best voice mode hamesha ke liye band kar deti thi |
+
+Sabak: **tests sirf wahi pakadte hain jo unhe bataya gaya ho.** Hindi ke test hi
+nahi the. Ab hain.
+
+---
+
+## 2. Agla kaam — isi tarah ke "chup-chaap" bugs dhoondhna (sabse zyada value)
+
+### 2a. Har feature ko do bhashaon me test karo
+Abhi jo bhi test hai, woh Hinglish me likha hai. Isliye Devanagari ka pura
+surface area **andhera** hai: `fast.js`, `isStopWord`, `verify.js` ke checks,
+`brain.js` ke skill patterns, `proactive.js` ke doc hints, email/notice
+templates. Ek-ek file me Hindi input ka ek test add karna ~2 ghante ka kaam
+hai, aur maza aayega: kaafi jagah asli bug nikalenge.
+
+**Pata chalega:** har module ke tests me Devanagari case, aur jahan fail ho
+wahan fix.
+
+### 2b. "Kya bol rahi hoon" ka asli test — Web Speech
+Unit tests ek cheez hain; asli phone par Hindi recogniser kya deta hai (matras,
+"हाँ" vs "हा", "परिपत्र" vs "परिपत्र:") woh alag hai. Ek chhota manual checklist
+banao: 10 vaakya, 3 device (Android Chrome, iOS Safari, desktop), har jagah
+dekho ki kya transcript aata hai aur kya reply milta hai. Jo gadbad mile, use
+`fast.js` ke rules me daalo.
+
+**Kyun pehle:** kyunki user Hindi bolta hai. Model ka jawab achha ho par
+recogniser galat sun le, to sab bekaar.
+
+### 2c. Silence / no-speech ka feeling
+Agar user kuch na bole (sirf bina shabd ke), kya hota hai? Abhi ka code 16 s
+tak wait karta hai. 5 s se zyada chup = ek soft "sir?" — nahi to app "so rahi
+hai" jaisi lagti hai.
+
+---
+
+## 3. Phir — jo OpenJarvis se abhi bhi lena baaki hai
+
+### 3a. Queued approvals (pending actions)
+OpenJarvis me `pending_actions` table hai: agent kaam *propose* karta hai,
+owner baad me dekhta hai. Jenni me har approval foreground me hota hai —
+matlab agar woh bolo "maine 3 mail draft kiye", to 3 confirm boxes aayenge.
+
+**Kya:** ek chhoti queue (`docs/pending.js`), Setup me "Intezaar me" list, aur
+ek hi jagah "sab allow / sab cancel". Taint wale turns me queue **nahi** —
+wahan turant puchna hi theek hai.
+
+**Kitna:** ~150 lines + UI + tests. **Value:** high — asli friction hatati hai.
+
+### 3b. Skill import jo asli me kaam kare
+`connectors.js` SKILL.md padh leta hai, par uska `matchPacks` sirf keywords
+ginnta hai. OpenJarvis ke `parser.py` me ek strict + tolerant do-pass hai:
+required fields validate karo, phir non-spec fields ko canonical jagah map
+karo (`FIELD_MAPPING` table, code nahi). Isse ek hi format me Hermes/OpenClaw
+packs saaf-saaf import honge.
+
+**Kitna:** ~120 lines (`parseSkillMd` ko replace), tests ke saath.
+
+### 3c. Idle-time fact extraction
+OpenJarvis extraction background thread par karta hai taaki owner kabhi wait
+na kare. Phone par thread nahi hai, par `requestIdleCallback` hai. Abhi memory
+extraction reply ke beech me hoti hai.
+
+**Kitna:** ~60 lines. **Value:** medium (latency), risk: medium (memory me
+galti na ho — isliye sirf tab chalayein jab app idle ho aur turn tainted na
+ho).
+
+---
+
+## 4. Jo main **nahi** karna chahta (aur kyun)
+
+| Idea | Kyun nahi |
+| --- | --- |
+| OpenJarvis ko andar daalna / Ollama | Phone par local LLM = 4 GB+ download, 3–10 s per reply. Jenni ki poori pehchaan "instant" hai. |
+| 13,700 skills import | 99% is kaam se related nahi; prompt bharta hai aur attack surface badhata hai. |
+| MCP / A2A | Ek owner, ek phone. Protocol ka fayda fleet me hai, yahan nahi. |
+| Shell/file/browser tools | Har tool ek darwaza hai. Jenni ke 15 tools hi kaafi hain. |
+| Naya UI / redesign | Abhi UX me dard voice aur trust hai, rang-roop nahi. |
+
+---
+
+## 5. Suggested order (mere hisaab se)
+
+1. **2a** — Devanagari tests har module me (sabse zyada bug, sabse kam risk)
+2. **2b** — asli phone par Hindi checklist, jo mile woh fix
+3. **3a** — queued approvals (sabse bada UX fayda)
+4. **3b** — skill parser
+5. **2c**, **3c** — polish
+
+Har step ke baad `node --test` + `node tools/phone-app.test.js` — abhi 120/120
+aur 352/352 hain.
