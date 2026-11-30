@@ -127,6 +127,23 @@ test('fast: greetings and acks answer instantly in "haan sir" style', () => {
   assert.equal(FAST.quickReply('ruko'), null, 'stop words are not answered by the fast path');
 });
 
+test('fast: Hindi in Devanagari gets the same instant answers as Hinglish', () => {
+  // Devanagari vowel signs are \p{M} marks. They used to be stripped as
+  // punctuation ("नमस्ते" → "नमस त"), so no Hindi rule could ever match.
+  assert.equal(FAST.norm('नमस्ते'), 'नमस्ते');
+  assert.equal(FAST.norm('हाँ सर!'), 'हाँ सर');
+  assert.match(FAST.quickReply('नमस्ते'), /haan sir/i);
+  assert.match(FAST.quickReply('नमस्कार'), /haan sir/i);
+  assert.match(FAST.quickReply('हैलो'), /haan sir/i);
+  assert.match(FAST.quickReply('हाँ'), /ji sir/i);
+  assert.match(FAST.quickReply('हाँ सर'), /ji sir/i, '"haan sir" said in Hindi is still just an ack');
+  assert.match(FAST.quickReply('ठीक है'), /ji sir/i);
+  assert.match(FAST.quickReply('धन्यवाद'), /koi baat nahi/i);
+  assert.match(FAST.quickReply('कैसे हो'), /theek hoon/i);
+  assert.equal(FAST.match('रुको').id, 'stop', 'a Hindi stop word stops her');
+  assert.equal(FAST.quickReply('जेनी सुनो'), 'Haan sir, boliye.');
+});
+
 test('fast: real requests always reach the model', () => {
   for (const text of [
     'leave application banao',
@@ -134,7 +151,10 @@ test('fast: real requests always reach the model', () => {
     'SA1 marks ka analysis karo',
     'akeli hoon aur bore ho rahi hoon',
     'haan par kal school jana hai kya',
-    'ye lamba sawaal hai jo model ko jana chahiye kyunki isme kaam hai'
+    'ye lamba sawaal hai jo model ko jana chahiye kyunki isme kaam hai',
+    'परिपत्र बनाओ',
+    'आज का काम बताओ',
+    'नहीं, नोटिस कल का है'
   ]) {
     assert.equal(FAST.quickReply(text), null, text);
   }

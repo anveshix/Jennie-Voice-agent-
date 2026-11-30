@@ -2295,6 +2295,7 @@
       }
       if (packet.kind === 'audio') {
         if (!live.firstAudioAt) live.firstAudioAt = now();
+        noteLiveHealthy();          // real audio down the socket = the setup works
         live.player = live.player || LIVE.createPlayer(live.ctx, packet.rate);
         live.player.play(LIVE.decodePcm(packet.pcm));
         voice.speaking = true;
@@ -2397,19 +2398,48 @@
     if (reason !== 'user') fallbackToTurnLoop();
   }
 
+  /* One dropped socket is usually the mobile network, not a broken setup. Keep
+     the Live preference after the first failures so the next voice session
+     tries again; only a run of failures turns it off for good. */
+  const LIVE_FAIL_KEY = 'jenni_live_fails';
+  const LIVE_FAIL_LIMIT = 3;
+
+  function liveFailures() {
+    try { return Number(localStorage.getItem(LIVE_FAIL_KEY) || 0) || 0; } catch (e) { return 0; }
+  }
+  function noteLiveFailure() {
+    const n = liveFailures() + 1;
+    try { localStorage.setItem(LIVE_FAIL_KEY, String(n)); } catch (e) { /* ignore */ }
+    return n;
+  }
+  function clearLiveFailures() {
+    try { localStorage.removeItem(LIVE_FAIL_KEY); } catch (e) { /* ignore */ }
+  }
+
   function fallbackToTurnLoop() {
     if (!voice.mode) return;
     live.state = 'off';
-    try { localStorage.setItem('jenni_live_on', '0'); } catch (error) { /* ignore */ }
+    const failures = noteLiveFailure();
+    const giveUp = failures >= LIVE_FAIL_LIMIT;
+    if (giveUp) {
+      try { localStorage.setItem('jenni_live_on', '0'); } catch (error) { /* ignore */ }
+    }
     if (!voice.warnedFallback) {
       voice.warnedFallback = true;
-      toast('Live voice nahi chal payi — normal voice mode chalu hai.', true);
+      toast(giveUp
+        ? 'Live voice baar-baar toot rahi hai — normal voice mode chalu hai.'
+        : 'Live connection toot gaya — normal voice mode chalu hai, agli baar phir Live try karungi.', true);
     }
     paintVoiceUi();
     listenOnce();
   }
 
   /** Typed text while a live session is open goes down the same socket. */
+  /* A session that actually produced audio is proof the setup works. */
+  function noteLiveHealthy() {
+    if (liveFailures()) clearLiveFailures();
+  }
+
   function liveSendText(text) {
     if (!live.socket || live.socket.readyState !== 1 || live.state !== 'live') return false;
     live.socket.send(JSON.stringify(LIVE.textMessage(text)));
@@ -2603,8 +2633,10 @@
     await send(text, { speakAlways: true, fromVoice: true, interrupt: true });
   }
 
+  /* The owner speaks Hinglish and Hindi; "रुको" must stop her as surely as "ruko". */
+  const STOP_RE = /^(ruko|ruk jao|ruk|band karo|band kar do|band|chup|chup ho jao|chup raho|stop|stop it|shut up|bye|goodbye|alvida|ok bye|thats all|bas|bas karo|theek hai band|रुको|रुक जाओ|रुक|बंद करो|बंद|चुप|चुप हो जाओ|बस|बस करो|ठीक है बंद)$/;
   function isStopWord(text) {
-    return /^(ruko|ruk jao|band karo|band kar do|chup|chup ho jao|stop|stop it|shut up|bye|goodbye|alvida|ok bye|thats all|bas|bas karo)$/.test(text);
+    return STOP_RE.test(String(text || '').replace(/\s+/g, ' ').trim());
   }
 
   /* A failed turn in voice mode used to end in a silent bubble: the user kept

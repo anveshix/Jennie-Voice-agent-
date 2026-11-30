@@ -1544,15 +1544,48 @@ function submit(window, text) {
   await wait(80);
   ok(!b.$('app').classList.contains('is-speaking'), 'the user talking stops her mid-sentence');
 
-  /* 4. a socket drop falls back to the normal turn-based loop, mic still works */
-  for (let i = 0; i < 4 && b.window.localStorage.getItem('jenni_live_on') === '1'; i += 1) {
-    if (b.live.socket) b.live.socket.drop('network-error');
-    await wait(900);
-  }
+  /* 4. a drop is retried; if the socket keeps dying the turn-based loop takes
+        over — but one bad session no longer disables Live forever */
+  const drops = () => {
+    let n = 0;
+    // every retry creates a new socket, so keep dropping whatever is current
+    const timer = setInterval(() => {
+      if (b.live.socket && b.live.socket.readyState !== 3) { b.live.socket.drop('network-error'); n += 1; }
+      if (n > 6) clearInterval(timer);
+    }, 250);
+    return () => clearInterval(timer);
+  };
+  const stopDrops = drops();
+  await wait(2600);
+  stopDrops();
   await wait(400);
-  ok(b.window.localStorage.getItem('jenni_live_on') === '0', 'a dead Live session switches the setting off', String(b.window.localStorage.getItem('jenni_live_on')));
+  ok(b.window.localStorage.getItem('jenni_live_on') === '1', 'one bad session does NOT turn Live off for good', 'fails=' + b.window.localStorage.getItem('jenni_live_fails'));
   ok(b.toasts.some((t) => /normal voice mode/i.test(t)), 'the fallback is explained in plain words', b.toasts.join(' | ').slice(0, 110));
+  ok(b.toasts.some((t) => /agli baar phir Live/i.test(t)), 'and it says Live will be tried again');
   ok(b.rec.starts >= 1, 'the turn-based mic takes over after the drop', String(b.rec.starts));
+  b.dom.window.close();
+
+  /* 4c. a healthy session clears the failure streak */
+  b = await boot({ cfg: LIVE_CFG, seed: { jenni_live_on: '1', jenni_live_fails: '2' } });
+  b.$('btnVoice').click();
+  await wait(250);
+  b.live.ready();
+  await wait(120);
+  b.live.audio('AAAA');
+  await wait(150);
+  ok(b.window.localStorage.getItem('jenni_live_fails') === null, 'real audio proves the setup works and clears the streak', String(b.window.localStorage.getItem('jenni_live_fails')));
+  b.dom.window.close();
+
+  /* 4d. the third failed session is a broken setup: now Live stays off */
+  b = await boot({ cfg: LIVE_CFG, seed: { jenni_live_on: '1', jenni_live_fails: '2' } });
+  b.$('btnVoice').click();
+  await wait(250);
+  const stop2 = drops();
+  await wait(2600);
+  stop2();
+  await wait(400);
+  ok(b.window.localStorage.getItem('jenni_live_on') === '0', 'a run of failed sessions turns Live off', String(b.window.localStorage.getItem('jenni_live_on')));
+  ok(b.toasts.some((t) => /baar-baar toot/i.test(t)), 'and says so plainly', b.toasts.slice(-2).join(' | ').slice(0, 120));
   b.dom.window.close();
 
   /* 5. no Gemini key → Live is not attempted at all */

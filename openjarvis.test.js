@@ -145,6 +145,18 @@ test('toolselect: unsure turns send everything (a missing tool is worse than a t
   assert.ok(!sel.includes('forget') && !sel.includes('correct_memory'));
 });
 
+test('toolselect: Devanagari asks reach the same tools as Hinglish ones', () => {
+  // a Hindi speaker must not silently lose tool routing
+  assert.ok(TS.select('परिपत्र बनाओ', NAMES).includes('make_document'));
+  assert.ok(TS.select('सूचना तैयार करो', NAMES).includes('make_document'));
+  assert.ok(TS.select('मेल देखो', NAMES).includes('gmail_search'));
+  assert.ok(TS.select('बैठक कब है', NAMES).includes('calendar_events'));
+  assert.ok(TS.select('memory से भूल जाओ', NAMES).includes('forget'));
+
+  const task = TS.select('आज का काम बताओ', NAMES);
+  assert.deepEqual(task, TS.CORE, 'a task question in Hindi stays on the task tools');
+});
+
 test('toolselect: never invents a tool, and never trims below what actually exists', () => {
   const partial = ['today_overview', 'gmail_search'];
   assert.deepEqual(TS.select('mails dekho', partial), partial, 'only two exist: send both');
