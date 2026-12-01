@@ -44,10 +44,31 @@ dekho ki kya transcript aata hai aur kya reply milta hai. Jo gadbad mile, use
 **Kyun pehle:** kyunki user Hindi bolta hai. Model ka jawab achha ho par
 recogniser galat sun le, to sab bekaar.
 
-### 2c. Silence / no-speech ka feeling
-Agar user kuch na bole (sirf bina shabd ke), kya hota hai? Abhi ka code 16 s
-tak wait karta hai. 5 s se zyada chup = ek soft "sir?" — nahi to app "so rahi
-hai" jaisi lagti hai.
+### 2c. Silence / no-speech ka feeling — ✅ ho gaya
+Agar owner kuch na bole to app "so rahi hai" jaisi lagti thi: mic khula,
+screen par "Sun rahi hoon…", aur kuch hota hi nahi. Par ulti galti usse bhi
+buri hai — har pause par "sir?" bolna, jabki principal notice ke baare me 10
+second soch raha hai *jaan-boojh kar* chup hai.
+
+Ab chup **teen darje** me hai (`docs/silence.js`):
+
+| Der | Kya hota hai |
+| --- | --- |
+| 5 s | ek halka **"Hmm."** — sawaal nahi, sirf ishara ki app zinda hai. Ek hi baar. |
+| 12 s | ek saaf sawaal: **"Sir, sun rahi hoon — boliye."** Zyada se zyada do baar. |
+| 25 s | mic band, aur bol kar batati hai: **"Theek hai, mic band kar rahi hoon…"** — ghoomta mic chhodna jhooth hai, tap karna faisla hai. |
+
+Do cheezein isse kaam karati hain:
+- **Ek hi timer poora silsila chalata hai**, aur turn chal raha ho ya woh khud
+  bol rahi ho to ruk jaata hai. 20 s ka model call isliye apne upar "sir?"
+  nahi sunta.
+- **Uska apna "hmm" ghadi reset nahi karta.** Woh alag dikhne wali galti thi:
+  nudge bolne se clock reset ho jaata tha aur woh hamesha nudge karti rehti,
+  kabhi rest par nahi jaati. Ab bolne ke baad asli chup wapas rakh di jaati hai.
+
+Saath me: **"hm", "haan", "जी", खाँसी** ab model tak nahi jaate. Wo asli awaaz
+hain (timer reset karte hain) par request nahi — pehle har ek par ek bekaar
+turn kharch hota tha.
 
 ---
 
@@ -120,7 +141,7 @@ ho).
 2. ~~**2b**~~ — asli phone par Hindi checklist ✅ (`f41e2d2`)
 3. ~~**3a**~~ — queued approvals, Intezaar tab ✅
 4. ~~**3b**~~ — skill parser (strict + tolerant) ✅
-5. **2c**, **3c** — polish
+5. ~~**2c**~~ ✅, **3c** — polish
 
 Har step ke baad `node --test` + `node tools/phone-app.test.js` — abhi 120/120
 aur 352/352 hain.

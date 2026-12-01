@@ -74,6 +74,7 @@
   const TOOLSELECT = window.JENNI_TOOLSELECT;
   const BRIEFING = window.JENNI_BRIEFING;
   const PENDING = window.JENNI_PENDING;
+  const SILENCE = window.JENNI_SILENCE;   // what quiet means, in one place
   const PRO = window.JENNI_PROACTIVE;
   const EVALS = window.JENNI_EVALS;
   const AGENT = window.JENNI_AGENT || {};
@@ -1511,6 +1512,7 @@
       return;
     }
     state.busy = true;
+    if (voice.quiet) voice.quiet.setBusy(true);        // a working turn is not silence
     // Turn token: an interrupted turn must not clear the flag that the newer
     // turn just set, or two replies would interleave in the transcript.
     const token = (state.turnSeq = (state.turnSeq || 0) + 1);
@@ -1660,6 +1662,7 @@
       clearTimeout(voiceGuard);
       if (state.turnSeq === token) {
         state.busy = false;
+        if (voice.quiet) voice.quiet.setBusy(false);
         $('btnSend').disabled = false;
       }
       persist('chat');
@@ -1734,7 +1737,12 @@
     deadStreak: 0,
     retryNotice: null,
     lastUserAt: 0,
-    lastSaid: ''
+    lastSaid: '',
+    /* Silence ladder (docs/silence.js): 5 s → "hmm", 12 s → "boliye?",
+       25 s → close the mic. One timer, one place, so a slow turn can never
+       have a "sir?" spoken over it. */
+    quiet: null,
+    quietTimer: null
   };
 
   /* How long a turn may take before the loop is allowed to listen again anyway.
@@ -1910,17 +1918,67 @@
     stopEngines();
     voice.speaking = true;
     voice.saying = clean;
+    if (voice.quiet) voice.quiet.setSpeaking(true);    // hold the ladder
     paintVoiceUi();
     onSpeakingChanged(true);
     // A touch quicker and brighter than the phone default (see makeUtterance): a
     // 21-year-old chatting, not a narrator.
     return speakChunk(clean).then((ok) => {
-      voice.speaking = false; paintVoiceUi(); onSpeakingChanged(false);
+      voice.speaking = false;
+      if (voice.quiet) voice.quiet.setSpeaking(false);   // her sentence is over: count quiet again
+      paintVoiceUi(); onSpeakingChanged(false);
       // The answer is over → the mic must reopen even if the caller forgot to
       // schedule it. That is what makes "bolo → jawab → phir bolo" two-way.
       resumeListeningAfterSpeech();
       return ok;
     });
+  }
+
+  /* ── the silence ladder (docs/silence.js) ────────────────────────────────
+     A voice app that does nothing while the owner thinks feels broken; one
+     that says "sir?" every five seconds is worse. So quiet is graded, and one
+     timer owns the whole scale so it can never speak over a live turn. */
+
+  function quietStart() {
+    if (!SILENCE) return;
+    if (!voice.quiet) voice.quiet = SILENCE.createWatcher({ onEvent: onQuiet });
+    voice.quiet.start();
+    clearInterval(voice.quietTimer);
+    // 500 ms: fine enough for a 5 s rung, cheap enough for a phone battery.
+    voice.quietTimer = setInterval(() => { if (voice.quiet) voice.quiet.tick(); }, 500);
+  }
+
+  function quietStop() {
+    clearInterval(voice.quietTimer);
+    voice.quietTimer = null;
+    if (voice.quiet) voice.quiet.stop();
+  }
+
+  /** The owner spoke (or typed): the ladder starts over. */
+  function quietHeard() {
+    if (voice.quiet) voice.quiet.speech();
+  }
+
+  function onQuiet(event) {
+    if (!voice.mode || voice.stopping) { quietStop(); return; }
+    if (event.action === 'rest') {
+      // Out of patience, not out of goodwill: say so, then let a tap resume.
+      stopVoiceMode();
+      toast('Mic band — bolna ho to voice button dabaiye.', false);
+      return;
+    }
+    // "hmm" and the nudge are spoken *quietly*: they must not be mistaken for
+    // an answer, so they never enter the chat transcript and never wake the
+    // turn loop. speak() reopens the mic when done, which is what we want.
+    //
+    // Speaking goes through the same path as a real answer, so it would reset
+    // the quiet clock — and the ladder would nudge forever instead of ever
+    // resting. Remember how long the owner had really been quiet and put that
+    // back when the sentence ends.
+    const quietFor = voice.quiet ? voice.quiet.idleMs() : 0;
+    const restore = () => { if (voice.quiet) voice.quiet.restore(quietFor); };
+    const p = speak(event.say);
+    if (p && typeof p.then === 'function') p.then(restore, restore); else restore();
   }
 
   /* Called whenever Jenni stops talking. Restarts the loop unless something
@@ -1956,6 +2014,7 @@
     };
 
     recognition.onresult = (event) => {
+      quietHeard();                    // any sound at all resets the ladder
       let finalText = '';
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
@@ -2551,6 +2610,7 @@
     unlockAudio();
     voice.mode = true;
     voice.lastHandled = '';
+    quietStart();                    // arm the silence ladder for this session
     localStorage.setItem('jenni_voice_auto', '1');
     setTranscript('', false);
     paintVoiceUi();
@@ -2577,6 +2637,7 @@
 
   function stopVoiceMode(silent) {
     voice.mode = false;           // first, so nothing schedules a restart
+    quietStop();
     closeLive('user');
     haltLoop();
     stopSpeaking();
@@ -2639,6 +2700,14 @@
     // phone's own speaker, and an echo must never lock the user out.
     if (isStopWord(norm)) {
       stopVoiceMode();
+      return;
+    }
+
+    // A cough, "hm", "haan", "जी" — a microphone hears these constantly. They
+    // are real sound (the silence ladder already reset above), but they are
+    // not a request: sending them to the model costs a turn and produces a
+    // confused answer to nothing. Silence.js decides which is which.
+    if (SILENCE && !SILENCE.classify(text).meaningful) {
       return;
     }
 

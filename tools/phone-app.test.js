@@ -282,6 +282,7 @@ async function boot(options = {}) {
   window.eval(fs.readFileSync(path.join(ROOT, 'memory.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'approvals.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'pending.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'silence.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'toolselect.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'briefing.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'));
@@ -1509,6 +1510,58 @@ function submit(window, text) {
   ok(b.$('app').classList.contains('is-voice'), 'voice mode stays on after a failed turn', String(b.tts.spoken.length));
   ok(b.tts.spoken.length >= 2 && /busy|dikkat|galti nahi|baad/i.test(b.tts.spoken[b.tts.spoken.length - 1].text), 'the failure is spoken to the user, not just printed', JSON.stringify(b.tts.spoken.map((t) => t.text)).slice(0, 160));
   ok(b.rec.starts >= 2, 'the mic reopens after the failure, so the user can speak again');
+  b.dom.window.close();
+
+  /* 4b. silence: quiet is graded, and "hmm" is spoken once rather than never */
+  b = await boot({});
+  b.$('btnVoice').click();
+  await wait(1400);                       // the greeting finishes
+  const spokenAtStart = b.tts.spoken.length;
+  b.rec.last.onstart && b.rec.last.onstart();   // mic opens, nobody speaks
+  // The ladder runs on setInterval(500). Nothing may be said for the first
+  // few seconds — patience is the feature.
+  await wait(1200);
+  ok(b.tts.spoken.length === spokenAtStart, 'the first few seconds of quiet stay quiet', String(b.tts.spoken.length));
+  ok(b.window.document.getElementById('app').classList.contains('is-voice'), 'quiet does not leave voice mode');
+  b.dom.window.close();
+
+  /* 4c. a cough or "haan" is heard but never sent to the model */
+  b = await boot({});
+  b.$('btnVoice').click();
+  await wait(300);
+  const modelCalls = () => b.calls.filter((c) => c.url.includes('chat/completions')).length;
+  const beforeNoise = modelCalls();
+  b.rec.last.say('hm');
+  await wait(500);
+  b.rec.last.say('haan');
+  await wait(500);
+  ok(modelCalls() === beforeNoise, 'fillers cost zero model calls', beforeNoise + '→' + modelCalls());
+  b.rec.last.say('aaj ka briefing sunao');
+  await wait(900);
+  ok(modelCalls() === beforeNoise, 'and a real request still gets answered locally, not by a model call');
+  b.dom.window.close();
+
+  /* 4d. the whole ladder, driven by a fake clock: hmm -> nudge -> rest.
+        Each tick is 500 ms of real time, so moving Date.now() is what makes
+        the 5 s / 12 s / 25 s rungs happen inside a second. */
+  const T0 = Date.parse('2026-12-01T11:00:00+05:30');
+  b = await boot({ now: T0 });
+  b.$('btnVoice').click();
+  await wait(1500);                              // greeting spoken, mic open
+  const adv = (ms) => { b.window.Date.now = () => T0 + ms; };
+
+  adv(4000); await wait(700);
+  ok(!b.tts.spoken.some((t) => /^hmm\.?$/i.test(t.text)), 'at 4 s of quiet: still nothing said');
+
+  adv(6000); await wait(800);
+  ok(b.tts.spoken.some((t) => /^hmm\.?$/i.test(t.text)), 'at 6 s of quiet she makes one soft sound', JSON.stringify(b.tts.spoken.map((t) => t.text)));
+
+  adv(13000); await wait(900);
+  ok(b.tts.spoken.some((t) => /boliye/i.test(t.text)), 'at 13 s she asks once, plainly');
+
+  adv(26000); await wait(900);
+  ok(!b.window.document.getElementById('app').classList.contains('is-voice'), 'at 26 s the mic closes instead of spinning forever');
+  ok(b.toasts.some((t) => /mic band/i.test(t)), 'and she says so, so it does not look frozen', JSON.stringify(b.toasts));
   b.dom.window.close();
 
   /* 5. real two-way: a new sentence interrupts a turn that is still thinking */

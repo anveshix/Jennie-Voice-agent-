@@ -242,6 +242,7 @@ level-headed friend** living on your phone.
 - **Fast by design** — answer first, 2–4 short sentences by default, capped tokens; voice mode caps tighter
   so speech begins sooner; TTS runs slightly quick and bright (rate 1.06, pitch 1.08).
 - **Voice-safe output** — no emoji, headings, tables or bullets unless asked, because replies get read aloud.
+- **Silence is graded, not ignored** (`docs/silence.js`) — a soft "Hmm." after 5 s, one plain "Sir, sun rahi hoon — boliye." after 12 s, and the mic closes with a spoken reason at 25 s instead of spinning forever. The ladder is held while a turn is running or she is talking, so a slow answer never gets a "sir?" spoken over it. Fillers ("hm", "haan", "जी", a cough) reset the timer but never reach the model.
 - **Honest** — admits being an AI when asked, keeps the personality either way.
 
 The persona is a prompt (`docs/app.js` → `PERSONA`, `server.js` → `SYSTEM_PROMPT`), not a fine-tuned model,
