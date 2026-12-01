@@ -106,6 +106,36 @@ of "local first". `docs/voices.js` now exports `chooseTts` / `chooseStt`
 implementing the same walk-and-remember policy, and `app.js` passes a session
 `attempted` set so one bad key costs one failed request, not one per sentence.
 
+### e. A two-pass skill parser, because most packs are *nearly* right (from
+`skills/parser.py`)
+
+OpenJarvis's reasoning is the useful part: SKILL.md frontmatter arrives from
+Hermes, Claude Code, OpenClaw and hand-written repos, so refusing anything that
+is not exactly on spec throws away usable skills — while accepting anything lets
+a typo become a security decision. Their answer is a strict pass (required
+fields, length limits, naming rules) followed by a tolerant pass that *maps*
+non-spec fields to canonical places via a `FIELD_MAPPING` table, which is data,
+not code.
+
+Jenni's old `parseSkillMd` read exactly two fields and silently dropped the
+rest, so an imported pack's `version`, `author`, `tags` and
+`required_capabilities` existed and did nothing. `docs/connectors.js` now runs
+the same two passes, with three deliberate changes:
+
+- **Stricter on names.** OpenJarvis rejects path separators in a name; Jenni
+  does too, and goes one step further by refusing to *clean* them. Stripping
+  `../app.js` down to `appjs` would produce a valid-looking name for a different
+  skill — the one thing a name exists to prevent. Case/space/underscore
+  sloppiness (`Notice Writer`) is still normalised, because that is harmless.
+- **Unknown fields are preserved** under `meta`, so a re-install never loses the
+  author's data and a later version can start reading it without a migration.
+- **Refusals are reported.** If a repo ships 8 packs and 2 fail the strict pass,
+  the install says "6 install hui, 2 chhodi gayi". Silently installing fewer
+  than the owner asked for is a lie they will act on.
+
+`tags` also feed `matchPacks`, so a pack whose description is thin but whose
+author tagged it `routine` still answers "रूटीन बनाओ".
+
 ---
 
 ## 2. What was deliberately NOT taken
@@ -116,7 +146,7 @@ implementing the same walk-and-remember policy, and `app.js` passes a session
 | `jarvis gui` (Tauri desktop) | Jenni *is* the GUI; the phone is the target device. |
 | 40+ shell/file/browser tools | Each is an attack surface and a token cost; Jenni's 15 tools map to a principal's real work. |
 | MCP / A2A protocol adapters | Real value at fleet scale, no value for one owner on one phone. |
-| Hermes/OpenClaw skill import (~13,700 skills) | Jenni already reads the same `SKILL.md` format (`connectors.js`); mass import would be mostly irrelevant, unreviewed prompt text. The *format* was already adopted — that is the part that mattered. |
+| Hermes/OpenClaw skill import (~13,700 skills) | Jenni reads the same `SKILL.md` format (`connectors.js`), and now parses it with the same two passes; what she does not do is *mass* import. 99% of those skills are unrelated to running a school, and unreviewed prompt text is attack surface — install is one repo at a time, by hand. |
 | Ed25519 skill signing | Correct for a marketplace; overkill for packs the owner installs by hand from a repo they chose. Trust is handled with prompt-level quarantine instead. |
 | Trace store + learning loop | Jenni already has `evals.js`, `journal`, `skills` learned from chats — a second trace system would duplicate it. |
 | `approvals.db` SQLite + background queue | No server, no background process; `localStorage` + foreground confirmation is the honest equivalent. Pending *queued* actions are out of scope until Jenni has a background worker. |

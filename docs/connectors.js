@@ -82,14 +82,147 @@
   }
   const stripPrefix = (text) => String(text).replace(/^\s*(nevermind|agents?)\s*[:,-]\s*/i, '');
 
-  /* ── SKILL.md packs ───────────────────────────────────────────────────── */
+  /* ── SKILL.md frontmatter: strict pass, then tolerant pass ──────────────
+     Ported from OpenJarvis `skills/parser.py`. Their reasoning, which holds
+     exactly on a phone: packs are written for many runtimes (Hermes, Claude
+     Code, OpenClaw, plain skills.sh), so most frontmatter is *nearly* right.
+     Refusing the lot throws away a usable skill; accepting anything silently
+     lets a typo become a security decision. So:
+
+       1. Strict pass — the two fields that make a pack usable at all
+          (`name`, `description`) must exist, be strings, and be sane. A
+          pack whose name is `../app.js` is not a naming quibble.
+       2. Tolerant pass — every other recognised field is *mapped* to where
+          Jenni keeps it, and unknown fields are preserved verbatim instead
+          of being dropped, so a round-trip never loses the author's data.
+
+     The mapping is a table, not code paths: supporting another vendor means
+     adding a row, exactly as OpenJarvis's FIELD_MAPPING does.
+  ──────────────────────────────────────────────────────────────────────── */
+  const SPEC_FIELDS = Object.freeze(['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools', 'allowed_tools', 'allowedTools']);
+  const MAX_NAME = 64;
+  const MAX_DESCRIPTION = 1024;
+  const MAX_BODY = 4000;
+
+  /* non-spec frontmatter field → where Jenni keeps it. `meta` entries live
+     under `manifest.meta.*`; `field` entries become real top-level keys. */
+  const FIELD_MAPPING = {
+    version: { to: 'field' },
+    author: { to: 'field' },
+    tags: { to: 'field' },
+    depends: { to: 'requires' },
+    required_capabilities: { to: 'requires' },
+    license: { to: 'field' },
+    compatibility: { to: 'field' },
+    platforms: { to: 'meta' },
+    prerequisites: { to: 'meta' },
+    // Vendor spellings seen in the wild. Each row is a pack that would
+    // otherwise install with an empty description and never be matched.
+    title: { to: 'description' },
+    summary: { to: 'description' },
+    'when-to-use': { to: 'description' },
+    when_to_use: { to: 'description' },
+    displayname: { to: 'description' },
+    name_only_in_body: { to: 'meta' },
+    homepage: { to: 'meta' },
+    repository: { to: 'meta' },
+    model: { to: 'meta' }
+  };
+
+  /* Names are normalised only where normalising is harmless: case, spaces and
+     underscores ("Notice Writer" → "notice-writer"). A name containing a path
+     separator, a dot or `..` is *rejected*, never cleaned — "…/app.js" quietly
+     becoming "appjs" would let a hostile pack impersonate a different skill,
+     which is the one thing a name is for. OpenJarvis rejects these too. */
+  const NAME_HARMFUL = /[\\/]|\.\.|\./;
+
+  /** Read a flat `key: value` frontmatter block (no YAML library on a phone). */
+  function readFrontmatter(block) {
+    const out = {};
+    const unknown = {};
+    String(block || '').split(/\r?\n/).forEach((line) => {
+      const m = line.match(/^([A-Za-z0-9_.-]+)\s*:\s*(.*)$/);
+      if (!m) return;                        // nested blocks, comments, blanks
+      const key = m[1];
+      let value = m[2].trim();
+      if (value === '' || value === '>' || value === '|') return;   // block scalars: body carries it
+      value = value.replace(/\s+#.*$/, '');  // trailing comment
+      const quoted = value.match(/^["']([\s\S]*)["']$/);
+      if (quoted) value = quoted[1];
+      else if (/^\[.*\]$/.test(value)) value = value.slice(1, -1).split(',').map((v) => v.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+      out[key] = value;
+      if (!SPEC_FIELDS.includes(key) && !FIELD_MAPPING[key]) unknown[key] = value;
+    });
+    return { fields: out, unknown };
+  }
+
+  const NAME_OK = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+  /**
+   * Parse a SKILL.md into a pack, or null when it cannot be used at all.
+   * Never throws: a bad pack in a repo must not break the install.
+   */
   function parseSkillMd(text) {
     const m = String(text || '').match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
     if (!m) return null;
-    const field = (k) => { const r = m[1].match(new RegExp('^' + k + ':\\s*(.+)$', 'mi')); return r ? r[1].trim().replace(/^["']|["']$/g, '') : ''; };
-    const name = field('name');
-    if (!name) return null;
-    return { name, description: field('description'), body: m[2].trim().slice(0, 4000) };
+    const body = m[2].trim();
+    const { fields, unknown } = readFrontmatter(m[1]);
+
+    /* ── strict pass ──
+       description may be borrowed from a vendor field below; name may not. */
+    const rawName = fields.name === undefined ? '' : String(fields.name).trim();
+    if (!rawName) return null;
+
+    if (NAME_HARMFUL.test(rawName)) return null;         // reject, never clean
+    const name = rawName.trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, '');
+    if (!name || name.length > MAX_NAME || !NAME_OK.test(name)) return null;
+
+    let description = fields.description === undefined ? '' : String(fields.description).trim();
+    if (!description && fields.title) description = String(fields.title).trim();
+    if (!description && fields.summary) description = String(fields.summary).trim();
+    if (!description) {
+      // Last resort: the pack's first real sentence. A pack with no
+      // description can never be matched to a request, so keeping it with an
+      // empty one is the same as not installing it — but its body may still
+      // be worth showing, so take the opening line.
+      const first = body.split(/\r?\n/).map((l) => l.replace(/^#+\s*/, '').trim()).find((l) => l && !/^[-*|]/.test(l));
+      description = (first || '').slice(0, 160);
+    }
+    if (!description || description.length > MAX_DESCRIPTION) return null;
+
+    /* ── tolerant pass ──
+       Known-but-non-spec fields move to where Jenni reads them; unknown ones
+       are preserved verbatim, so a re-install never loses the author's data
+       and a future version can start using them without a migration. */
+    const asList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x) : (typeof v === 'string' ? v.split(/[,\s]+/).filter(Boolean) : []));
+    const meta = {};
+    const out = {
+      name,
+      description: description.slice(0, MAX_DESCRIPTION),
+      body: body.slice(0, MAX_BODY),
+      version: typeof fields.version === 'string' ? fields.version.slice(0, 32) : '',
+      author: typeof fields.author === 'string' ? fields.author.slice(0, 80) : '',
+      tags: asList(fields.tags).slice(0, 12),
+      requires: [],
+      license: typeof fields.license === 'string' ? fields.license.slice(0, 80) : '',
+      compatibility: typeof fields.compatibility === 'string' ? fields.compatibility.slice(0, 500) : '',
+      meta
+    };
+    Object.keys(fields).forEach((k) => {
+      const rule = FIELD_MAPPING[k];
+      if (!rule) return;
+      const value = fields[k];
+      if (rule.to === 'field') {
+        // A field that is already a list (tags) must stay a list.
+        out[k] = Array.isArray(out[k]) ? asList(value).slice(0, 12) : String(value).slice(0, 80);
+      }
+      else if (rule.to === 'requires') out.requires = out.requires.concat(asList(value));
+      else if (rule.to === 'description' && !out.description && value) out.description = String(value).slice(0, MAX_DESCRIPTION);
+      else if (rule.to === 'meta') meta[k] = value;
+    });
+    out.requires = [...new Set(out.requires)].slice(0, 12);
+    Object.keys(unknown).forEach((k) => { if (!(k in meta)) meta[k] = unknown[k]; });
+    return out;
   }
 
   const STOP = new Set('the a an and or to of in for with use when this that you your is are be it on as by from if can how do user skill skills'.split(' ')
@@ -116,7 +249,9 @@
   function matchPacks(text, packs, max = 2) {
     const q = new Set(words(bridge(text)).filter((w) => !STOP.has(w)));
     return (packs || []).map((p) => {
-      const hay = new Set(words(p.name + ' ' + p.description).filter((w) => !STOP.has(w)));
+      // `tags` are the author's own keywords and are often better than the
+      // description ("timetable", "roster"); they are matched, never shown.
+      const hay = new Set(words(p.name + ' ' + p.description + ' ' + (p.tags || []).join(' ')).filter((w) => !STOP.has(w)));
       let score = 0; hay.forEach((w) => { if (q.has(w)) score += 1; });
       // "direct" has to be judged after the bridge: the query is Hindi, the
       // pack is English, so comparing raw Hindi words against English hay
@@ -146,14 +281,22 @@
     const targets = Array.isArray(dirs) ? dirs.filter((d) => d.type === 'dir').slice(0, 12).map((d) => `/skills/${d.name}/SKILL.md`) : [];
     targets.push('/SKILL.md');
     const out = [];
+    const skipped = [];
     for (const t of targets) {
       const file = await get(t);
-      if (file && file.content) {
-        const md = parseSkillMd(github.decodeBase64(file.content));
-        if (md) out.push(Object.assign(md, { source: `${parsed.owner}/${parsed.repo}` }));
-      }
+      if (!file || !file.content) continue;
+      const md = parseSkillMd(github.decodeBase64(file.content));
+      // A pack that fails the strict pass is reported, not silently dropped:
+      // installing "8 skills" when 3 were refused is a lie the owner acts on.
+      if (md) out.push(Object.assign(md, { source: `${parsed.owner}/${parsed.repo}` }));
+      else skipped.push(t.split('/').slice(-2, -1)[0] || t);
     }
-    if (!out.length) throw new Error('Is repo me SKILL.md nahi mila.');
+    if (!out.length) {
+      throw new Error(skipped.length
+        ? 'SKILL.md mila par naam/description theek nahi tha (' + skipped.slice(0, 3).join(', ') + ').'
+        : 'Is repo me SKILL.md nahi mila.');
+    }
+    if (skipped.length) out.skipped = skipped;
     return out;
   }
 

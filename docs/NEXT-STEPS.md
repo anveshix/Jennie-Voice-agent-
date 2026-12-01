@@ -71,14 +71,25 @@ queue hote hain. Ek hi tool call wala turn ab bhi turant puchta hai.
 
 **Tests:** `pending.test.js` (11) + 11 browser checks.
 
-### 3b. Skill import jo asli me kaam kare
-`connectors.js` SKILL.md padh leta hai, par uska `matchPacks` sirf keywords
-ginnta hai. OpenJarvis ke `parser.py` me ek strict + tolerant do-pass hai:
-required fields validate karo, phir non-spec fields ko canonical jagah map
-karo (`FIELD_MAPPING` table, code nahi). Isse ek hi format me Hermes/OpenClaw
-packs saaf-saaf import honge.
+### 3b. Skill import jo asli me kaam kare — ✅ ho gaya
+Pehle `parseSkillMd` sirf `name` aur `description` padhta tha, aur baaki sab
+chhod deta tha — isliye ek Hermes/OpenClaw pack `version`, `author`, `tags`,
+`required_capabilities` ke saath install hota tha aur un sab ka koi asar nahi
+hota tha. Ab OpenJarvis jaisa **do-pass** hai:
 
-**Kitna:** ~120 lines (`parseSkillMd` ko replace), tests ke saath.
+1. **Strict** — `name` chahiye, string, ≤64, lowercase-alnum-hyphen; `description`
+   chahiye, ≤1024. Fail hone par pack chhoda jaata hai.
+2. **Tolerant** — baki fields `FIELD_MAPPING` table se apni jagah jaate hain
+   (`title`/`summary`/`when-to-use` → description, `tags` → matching me use,
+   `version`/`author` → list me dikhte hain, `required_capabilities` → `requires`).
+   Anjaan fields `meta` me **preserve** hote hain, delete nahi.
+
+Ek cheez OpenJarvis se **zyada** sakht rakhi: naam me `/`, `\` ya `.` ho to
+pack **reject** hota hai, saaf nahi kiya jaata. Warna `../app.js` "appjs" ban
+kar kisi doosri skill ka roop le leta. Aur install ab batata hai kitne pack
+chhode gaye, chupchaap kam nahi karta.
+
+**Tests:** `skillpack.test.js` (17).
 
 ### 3c. Idle-time fact extraction
 OpenJarvis extraction background thread par karta hai taaki owner kabhi wait
@@ -108,7 +119,7 @@ ho).
 1. ~~**2a**~~ — Devanagari tests har module me ✅ (`4a99706`)
 2. ~~**2b**~~ — asli phone par Hindi checklist ✅ (`f41e2d2`)
 3. ~~**3a**~~ — queued approvals, Intezaar tab ✅
-4. **3b** — skill parser (strict + tolerant), agla
+4. ~~**3b**~~ — skill parser (strict + tolerant) ✅
 5. **2c**, **3c** — polish
 
 Har step ke baad `node --test` + `node tools/phone-app.test.js` — abhi 120/120

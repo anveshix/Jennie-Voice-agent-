@@ -4805,7 +4805,11 @@
         const host = $('packList'); host.textContent = '';
         loadPacks().forEach((p) => {
           const row = document.createElement('div'); row.className = 'row';
-          const label = document.createElement('span'); label.style.flex = '1'; label.textContent = p.name + ' — ' + (p.description || '').slice(0, 70);
+          const label = document.createElement('span'); label.style.flex = '1';
+          // Version comes from the tolerant pass; show it when the pack has
+          // one, because "which of my six notice packs is this?" is a real
+          // question once a repo installs a dozen.
+          label.textContent = p.name + (p.version ? ' v' + p.version : '') + ' — ' + (p.description || '').slice(0, 70);
           const del = document.createElement('button'); del.type = 'button'; del.className = 'btn btn--ghost'; del.textContent = 'Remove';
           del.addEventListener('click', () => { writeJson(LS.packs, loadPacks().filter((x) => x.name !== p.name)); paintPacks(); });
           row.append(label, del); host.appendChild(row);
@@ -4817,7 +4821,8 @@
           const found = await CN.fetchPacks($('packRepo').value, GH);
           const have = loadPacks().filter((p) => !found.some((f) => f.name === p.name));
           writeJson(LS.packs, have.concat(found).slice(-30)); paintPacks();
-          say(found.length + ' skill install hui: ' + found.map((f) => f.name).join(', '), 'ok');
+          say(found.length + ' skill install hui: ' + found.map((f) => f.name).join(', ')
+            + (found.skipped && found.skipped.length ? '  (' + found.skipped.length + ' chhodi gayi — naam ya description theek nahi)' : ''), 'ok');
         } catch (error) { say(error.message, 'error'); }
       });
       $('btnPackFind').addEventListener('click', async () => {
