@@ -53,16 +53,23 @@ hai" jaisi lagti hai.
 
 ## 3. Phir — jo OpenJarvis se abhi bhi lena baaki hai
 
-### 3a. Queued approvals (pending actions)
+### 3a. Queued approvals (pending actions) — ✅ ho gaya
 OpenJarvis me `pending_actions` table hai: agent kaam *propose* karta hai,
-owner baad me dekhta hai. Jenni me har approval foreground me hota hai —
-matlab agar woh bolo "maine 3 mail draft kiye", to 3 confirm boxes aayenge.
+owner baad me dekhta hai. Jenni me har approval foreground me hota tha —
+matlab "maine 3 mail draft kiye" par 3 confirm boxes aate the.
 
-**Kya:** ek chhoti queue (`docs/pending.js`), Setup me "Intezaar me" list, aur
-ek hi jagah "sab allow / sab cancel". Taint wale turns me queue **nahi** —
-wahan turant puchna hi theek hai.
+**Ab kya hai:** `docs/pending.js` (queue, TTL 24 ghante, 12 item cap),
+`tools.js` me batch view, aur bottom nav me **Intezaar** tab with badge.
+Ek turn me 2–3 proposal aayein to ek hi list banti hai; "sab kar do" sirf
+2–3 items par, kyunki 4+ ek decision nahi, ek sweep ban jaata hai.
 
-**Kitna:** ~150 lines + UI + tests. **Value:** high — asli friction hatati hai.
+**Jo queue nahi hota (jaan-boojh kar):** koi bhi *tainted* turn (mail/calendar/
+GitHub se aaya content), aur woh tools jo apna context chhod ke bekaar hain —
+`calendar_create_event`, `delegate_nevermind`, `forget`, `correct_memory`,
+`complete_task`. Sirf `gmail_draft`, `make_document`, `remember`, `add_task`
+queue hote hain. Ek hi tool call wala turn ab bhi turant puchta hai.
+
+**Tests:** `pending.test.js` (11) + 11 browser checks.
 
 ### 3b. Skill import jo asli me kaam kare
 `connectors.js` SKILL.md padh leta hai, par uska `matchPacks` sirf keywords
@@ -98,10 +105,10 @@ ho).
 
 ## 5. Suggested order (mere hisaab se)
 
-1. **2a** — Devanagari tests har module me (sabse zyada bug, sabse kam risk)
-2. **2b** — asli phone par Hindi checklist, jo mile woh fix
-3. **3a** — queued approvals (sabse bada UX fayda)
-4. **3b** — skill parser
+1. ~~**2a**~~ — Devanagari tests har module me ✅ (`4a99706`)
+2. ~~**2b**~~ — asli phone par Hindi checklist ✅ (`f41e2d2`)
+3. ~~**3a**~~ — queued approvals, Intezaar tab ✅
+4. **3b** — skill parser (strict + tolerant), agla
 5. **2c**, **3c** — polish
 
 Har step ke baad `node --test` + `node tools/phone-app.test.js` — abhi 120/120

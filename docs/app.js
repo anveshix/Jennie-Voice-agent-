@@ -24,6 +24,7 @@
     summary: 'jenni_summary_v1',   // rolling recap of trimmed chat turns
     actions: 'jenni_actions_v1',   // audit trail of what Jenni did
     grants: 'jenni_grants_v1',     // remembered "always allow" decisions (approvals.js)
+    pending: 'jenni_pending_v1',   // queued actions waiting for a decision (pending.js)
     evals: 'jenni_evals_v1',       // self-test history
     autonomy: 'jenni_autonomy_v1', // ask | smart | auto
     backup: 'jenni_backup_v1',     // last Drive backup info
@@ -72,6 +73,7 @@
   const APPROVALS = window.JENNI_APPROVALS;
   const TOOLSELECT = window.JENNI_TOOLSELECT;
   const BRIEFING = window.JENNI_BRIEFING;
+  const PENDING = window.JENNI_PENDING;
   const PRO = window.JENNI_PROACTIVE;
   const EVALS = window.JENNI_EVALS;
   const AGENT = window.JENNI_AGENT || {};
@@ -1024,6 +1026,36 @@
 
   function auditPush(entry) { secSet(LS.actions, [entry].concat(secGet(LS.actions, [])).slice(0, 100)); }
 
+  /* Queued approvals (pending.js, after OpenJarvis's pending_actions).
+     Several proposals in one breath become one list to review, not a stack of
+     dialogs. Tainted turns and outside-world actions are never queued. */
+  const loadPending = () => (PENDING ? PENDING.prune(readJson(LS.pending, [])) : []);
+  const savePending = (list) => writeJson(LS.pending, list);
+
+  /** Queue one proposal if it is safe to decide later. */
+  function queueAction(call) {
+    if (!PENDING) return false;
+    const { list, item } = PENDING.add(loadPending(), {
+      name: call.name, args: call.args, preview: approvalWhat(call.name, call.args || {}),
+      turn: { tainted: call.tainted }, now: now()
+    });
+    if (!item) return false;
+    savePending(list);
+    return true;
+  }
+
+  /** Run one queued item through the same handlers the live turn uses. */
+  async function runQueued(item) {
+    const handler = toolHandlers[item.name];
+    if (!handler) return { ok: false, error: 'No handler for ' + item.name };
+    try {
+      const out = await handler(item.args || {}, {});
+      return { ok: true, out };
+    } catch (error) {
+      return { ok: false, error: String((error && error.message) || error) };
+    }
+  }
+
   /* Permission memory (approvals.js, after OpenJarvis's approval_store).
      A remembered grant covers one narrow scope — a mail domain, an event title —
      never "this tool forever". External work in a tainted turn always asks. */
@@ -1168,7 +1200,7 @@
 
   function getToolbox() {
     return TOOLS.createToolbox({
-      handlers: toolHandlers, approve: askApproval, audit: auditPush,
+      handlers: toolHandlers, approve: askApproval, audit: auditPush, queue: queueAction,
       autonomy: () => localStorage.getItem(LS.autonomy) || 'smart',
       available: (n) => (n === 'google' ? googleReady() : n === 'nevermind' ? Boolean(nmClient()) : true),
       now
@@ -1199,7 +1231,7 @@
       toolbox: toolBoxFor(clean),
       turn
     });
-    return out.text;
+    return out;
   }
 
   /* Deterministic check of what she wrote; one repair pass when it is wrong. */
@@ -1546,8 +1578,11 @@
       let usedTools = false;
       if (!reply && !delegated && TOOLS && !state.noTools && TOOLS.needsTools(clean)) {
         try {
-          reply = await runToolTurn(clean, repoContext, turn);
+          const out = await runToolTurn(clean, repoContext, turn);
+          reply = out.text;
           usedTools = Boolean(reply);
+          // Several proposals became one reviewable list — say so, once.
+          if (out.queued) toast(PENDING ? PENDING.summary(loadPending(), now()) : 'Kaam intezaar me hai.', false);
           if (turn.tainted) untrusted = true;
         } catch (error) {
           if (looksLikeToolUnsupported(error)) state.noTools = true;        // this provider/model has no function calling
@@ -2750,6 +2785,71 @@
   }
 
   /* ── agent mode: autonomy, audit trail, self-test ───────────────────────── */
+  /* ── the Intezaar tab: a queue of proposals waiting for a decision ─────── */
+  async function decidePending(itemId, allow) {
+    const list = loadPending();
+    const item = PENDING.find(list, itemId, now());
+    if (!item) { paintWaiting(); return; }
+    savePending(PENDING.resolve(list, item.id));
+    if (!allow) { toast('Chhod diya.'); paintWaiting(); return; }
+    const r = await runQueued(item);
+    if (r.ok) {
+      auditPush({ at: now(), tool: item.name, args: '', risk: 'queued', decision: 'approved (queued)', ok: true });
+      toast('Ho gaya sir.');
+    } else {
+      toast('Nahi hua: ' + r.error.slice(0, 90), true);
+    }
+    paintWaiting();
+  }
+
+  async function decideAllPending(allow) {
+    const list = loadPending();
+    const { ok, count } = PENDING.canBatch(list, now());
+    if (!ok) { toast('Ek saath sirf 3 tak. Ek-ek karke dekhein.', true); return; }
+    for (const item of list.slice(0, count)) {
+      // eslint-disable-next-line no-await-in-loop
+      await decidePending(item.id, allow);
+    }
+  }
+
+  function paintWaiting() {
+    const host = $('waitingList'); if (!host) return;
+    host.textContent = '';
+    const list = loadPending();
+    savePending(list);                    // persist the prune
+    if (!list.length) {
+      host.innerHTML = '<p class="empty">Kuch intezaar me nahi. Jab Jenni ek saath kai kaam bolegi, woh yahan aayenge.</p>';
+      paintWaitingControls(0);
+      return;
+    }
+    list.forEach((item) => {
+      const card = document.createElement('div'); card.className = 'card';
+      const title = document.createElement('div'); title.className = 'bubble__text';
+      title.textContent = item.preview;
+      const meta = document.createElement('div'); meta.className = 'field-hint';
+      const when = new Date(item.created).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      meta.textContent = when + ' · 24 ghante me khud hat jayega';
+      const row = document.createElement('div'); row.className = 'row row--wrap';
+      const yes = document.createElement('button');
+      yes.type = 'button'; yes.className = 'btn btn--primary btn--small'; yes.textContent = 'Kar do';
+      yes.addEventListener('click', () => { decidePending(item.id, true); });
+      const no = document.createElement('button');
+      no.type = 'button'; no.className = 'btn btn--small'; no.textContent = 'Chhod do';
+      no.addEventListener('click', () => { decidePending(item.id, false); });
+      row.appendChild(yes); row.appendChild(no);
+      card.appendChild(title); card.appendChild(meta); card.appendChild(row);
+      host.appendChild(card);
+    });
+    paintWaitingControls(list.length);
+  }
+
+  function paintWaitingControls(count) {
+    const row = $('waitingAll'); if (!row) return;
+    row.hidden = count < 2;
+    const badge = $('waitCount');
+    if (badge) { badge.hidden = count === 0; badge.textContent = String(count); }
+  }
+
   function paintGrants() {
     const host = $('grantList'); if (!host) return;
     host.textContent = '';
@@ -2816,6 +2916,8 @@
       document.addEventListener('visibilitychange', () => { if (document.hidden) stopWake(); else startWake(); });
     }
     if ($('btnEval')) $('btnEval').addEventListener('click', runSelfTest);
+    if ($('btnWaitAllYes')) $('btnWaitAllYes').addEventListener('click', () => decideAllPending(true));
+    if ($('btnWaitAllNo')) $('btnWaitAllNo').addEventListener('click', () => decideAllPending(false));
     setInterval(() => { refreshEvents().then(paintSuggestions); }, 5 * 60000);
   }
 
@@ -3620,7 +3722,7 @@
 
   /* ══════════════════════════════════════════════════════════════ SHEETS */
 
-  const ROUTES = ['chat', 'voice', 'office', 'drafts', 'drive', 'setup'];
+  const ROUTES = ['chat', 'voice', 'office', 'drafts', 'drive', 'waiting', 'setup'];
 
   function openSheet(name, options = {}) {
     closeSheets({ keepMemory: true });
@@ -3633,6 +3735,7 @@
     if (name === 'drive') { paintDrive(); listDriveFiles(); paintBackupStatus(); }
     if (name === 'setup') fillSetupForm();
     if (name === 'office') paintOffice();
+    if (name === 'waiting') paintWaiting();
     if (name === 'setup') { paintActionLog(); paintGrants(); paintNotes(); paintVoiceEngineForm(); }
     rememberScreen(name);
     if (!options.silent) setHash(name);
@@ -3689,6 +3792,12 @@
       if (open) active = open.id.replace('sheet-', '');
     }
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('is-on', t.dataset.tab === active));
+    const waitCount = $('waitCount');
+    if (waitCount) {
+      const n = loadPending().length;
+      waitCount.hidden = n === 0;
+      waitCount.textContent = String(n);
+    }
   }
 
 

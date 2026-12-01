@@ -63,6 +63,11 @@ async function boot(options = {}) {
   });
   const { window } = dom;
 
+  /* Some behaviour is deliberately time-of-day dependent (the briefing is never
+     spoken at 2 am), so a test that asserts speech pins the clock instead of
+     passing at 9 am and failing at 11 pm. */
+  if (options.now) { const fixed = options.now; window.Date.now = () => fixed; }
+
   const toasts = [];
   window.HTMLElement.prototype.scrollTo = function () {};
   const toastHost = window.document.getElementById('toastHost');
@@ -276,6 +281,7 @@ async function boot(options = {}) {
   window.eval(fs.readFileSync(path.join(ROOT, 'budget.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'memory.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'approvals.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'pending.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'toolselect.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'briefing.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'));
@@ -311,11 +317,13 @@ function submit(window, text) {
   /* ── mobile shell ──────────────────────────────────────────────────────── */
   b = await boot();
   const navItems = [...b.window.document.querySelectorAll('.tab')];
-  ok(navItems.length === 6, 'bottom navigation has six items', navItems.map((t) => t.textContent.trim()).join('/'));
+  ok(navItems.length === 7, 'bottom navigation has seven items', navItems.map((t) => t.textContent.trim()).join('/'));
+  ok(navItems.some((t) => /Intezaar/.test(t.textContent)), 'a tab exists for the queued proposals');
   ok(navItems.every((t) => t.querySelector('svg')), 'every nav item has an icon');
   ok(b.$('appbarTitle') !== null && b.$('brandMeta') !== null, 'app bar shows title and provider');
   ok(b.$('btnDriveQuick') !== null, 'app bar has a Drive shortcut');
   ok(b.$('driveBadge').hidden === false, 'Drive badge visible while unconnected');
+
 
   /* nav: chat / voice / drafts / drive / setup */
   navItems.find((t) => t.dataset.tab === 'drafts').click();
@@ -324,6 +332,7 @@ function submit(window, text) {
   navItems.find((t) => t.dataset.tab === 'chat').click();
   await wait(60);
   ok(b.$('sheet-drafts').hidden === true, 'Chat closes sheets');
+
 
   /* ── drive link behaviour ──────────────────────────────────────────────── */
   navItems.find((t) => t.dataset.tab === 'drive').click();
@@ -345,6 +354,36 @@ function submit(window, text) {
   ok(JSON.parse(b.window.localStorage.getItem('jenni_drive_v1') || '{}').clientId === '123-abc.apps.googleusercontent.com', 'client id saved');
   ok(b.$('driveConnectLink').dataset.action === 'connect', 'with a client id the link becomes a connect action');
   ok(b.$('driveConnectLink').getAttribute('href') === '#connect', 'connect link is an in-page action');
+  b.dom.window.close();
+
+  /* ── Intezaar: several proposals become one reviewable list ──────────────── */
+  const seedItem = (id, preview) => JSON.stringify([{ id, name: 'add_task', args: { title: preview }, preview, created: Date.now(), expires: Date.now() + 86400000, status: 'pending' }]);
+  b.dom.window.close();
+  b = await boot({ seed: { jenni_pending_v1: (() => {
+    const a = JSON.parse(seedItem('p1', 'DEO ko notice ka draft'));
+    const c = JSON.parse(seedItem('p2', 'Kal 10 baje inspection yaad dila'));
+    return JSON.stringify(a.concat(c));
+  })() } });
+  const waitTab = [...b.window.document.querySelectorAll('.tab')].find((t) => /Intezaar/.test(t.textContent));
+  ok(waitTab !== undefined, 'the Intezaar tab is reachable');
+  ok(b.$('waitCount') && b.$('waitCount').textContent === '2', 'the tab badge counts what is waiting', b.$('waitCount') && b.$('waitCount').textContent);
+  waitTab.click();
+  await wait(120);
+  ok(!b.$('sheet-waiting').hidden, 'tapping the tab opens the waiting sheet');
+  const cardsBefore = b.$('waitingList').querySelectorAll('.card').length;
+  ok(cardsBefore === 2, 'both proposals are listed, each with its own decision', String(cardsBefore));
+  ok(/DEO ko notice/.test(b.$('waitingList').textContent), 'a card says what will happen, in plain words');
+  ok(b.$('waitingAll').hidden === false, 'with two items there is a one-tap "sab kar do"');
+  const yes = [...b.$('waitingList').querySelectorAll('button')].find((x) => /Kar do/.test(x.textContent));
+  yes.click();
+  await wait(120);
+  ok(b.$('waitingList').querySelectorAll('.card').length === 1, 'saying "kar do" removes just that one');
+  const no = [...b.$('waitingList').querySelectorAll('button')].find((x) => /Chhod do/.test(x.textContent));
+  no.click();
+  await wait(120);
+  ok(b.$('waitingList').querySelectorAll('.card').length === 0, 'saying "chhod do" throws the other away');
+  ok(/Kuch intezaar me nahi/.test(b.$('waitingList').textContent), 'the empty state explains what the tab is for');
+  ok(JSON.parse(b.window.localStorage.getItem('jenni_pending_v1') || '[]').length === 0, 'the list is cleared from storage too');
   b.dom.window.close();
 
   /* connected state shows a real Drive link */
@@ -1613,7 +1652,8 @@ function submit(window, text) {
   b.dom.window.close();
 
   /* 7. the opening briefing is spoken, is in "sir" style, and is not a list */
-  b = await boot({ seed: { jenni_notes_v1: JSON.stringify([{ text: 'SA1 moderation file check karna', cat: 'task', due: new Date().toISOString().slice(0, 10), ts: Date.now() }]) } });
+  const MORNING = Date.parse('2026-12-01T09:30:00+05:30');
+  b = await boot({ now: MORNING, seed: { jenni_notes_v1: JSON.stringify([{ text: 'SA1 moderation file check karna', cat: 'task', due: new Date(MORNING).toISOString().slice(0, 10), ts: MORNING }]) } });
   await wait(400);
   const brief = b.$$('.msg--jenni').map((n) => n.textContent).join(' ');
   ok(/sir/i.test(brief), 'the opening briefing addresses the owner as sir', brief.slice(0, 90));

@@ -207,6 +207,11 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M4 12h16"/></svg>
       <span>Office</span>
     </button>
+    <button class="tab" type="button" data-tab="waiting">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+      <span>Intezaar</span>
+      <span class="tab__badge" id="waitCount" hidden>0</span>
+    </button>
     <button class="tab" type="button" data-tab="drafts">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h7L18 8v11a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 19V4.9a1.4 1.4 0 0 1 1.5-1.4Z"/><path d="M13 3.5V8h4.5"/></svg>
       <span>Drafts</span>
@@ -335,6 +340,23 @@
 
     <h3 class="sheet__sub">Uploaded files</h3>
     <div class="stack" id="driveFiles"></div>
+  </div>
+</section>
+
+<section class="sheet" id="sheet-waiting" aria-labelledby="waitingTitle" hidden>
+  <header class="sheet__head">
+    <h2 class="sheet__title" id="waitingTitle">Intezaar me</h2>
+    <button class="icon-btn" type="button" data-close aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+  </header>
+  <div class="sheet__body">
+    <p class="field-hint">Jenni ne ye kaam propose kiye hain. Ek baar dekh kar ek saath "haan" keh dijiye — har cheez ke liye alag popup nahi. Jo mail ya calendar se padha gaya ho, woh yahan kabhi nahi aata; woh turant pucha jaata hai.</p>
+    <div id="waitingList" class="stack stack--tight"></div>
+    <div class="row row--wrap" id="waitingAll" hidden>
+      <button class="btn btn--primary btn--small" type="button" id="btnWaitAllYes">Sab kar do</button>
+      <button class="btn btn--small" type="button" id="btnWaitAllNo">Sab chhod do</button>
+    </div>
   </div>
 </section>
 
@@ -648,6 +670,7 @@
 <script src="./audio.js"></script>
 <script src="./voices.js"></script>
 <script src="./approvals.js"></script>
+<script src="./pending.js"></script>
 <script src="./toolselect.js"></script>
 <script src="./briefing.js"></script>
 <script src="./app.js"></script>

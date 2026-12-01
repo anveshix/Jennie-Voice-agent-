@@ -40,6 +40,24 @@ half-dozen things every morning is friction with no safety benefit. She now has:
   so "always allow" is a decision made with the data in front of you.
 - **Revocation in one place** — Setup → *Jenni ka agent mode* lists every
   remembered decision with a "bhool jao" button, plus the existing audit log.
+- **The pending queue, resized for a phone** (`docs/pending.js`, the *Intezaar*
+  tab). OpenJarvis's `pending_actions` is a SQLite table with its own worker.
+  Jenni's is a pure-function list plus one tab: when a single reply proposes
+  two or three things, they become one reviewable list instead of a row of
+  dialogs. Two of OpenJarvis's rules are kept and two are tightened:
+  - kept: an item is separate from permission memory, and a decision applies to
+    that item only;
+  - tightened: **a tainted turn is never queued** (the proposal was shaped by
+    mail/calendar/GitHub content, so it must be confirmed in front of that
+    content, not later from a list), and **only four tools are queueable**
+    (`gmail_draft`, `make_document`, `remember`, `add_task`). Anything that
+    touches the outside world in a way that depends on the conversation —
+    `calendar_create_event`, `delegate_nevermind`, `forget`, `correct_memory`,
+    `complete_task` — always asks in the foreground;
+  - **24-hour TTL**: a draft proposed on Monday and approved on Friday is a
+    draft about a stale world;
+  - **"sab kar do" only for 2–3 items**: past three, a batch stops being a
+    decision and becomes a sweep.
 
 ### b. Model-aware tool spec budgeting (from `tools/description_loader.py` +
 `core/registry.py`)

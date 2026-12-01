@@ -37,9 +37,15 @@ work on top of that.
 ### Mobile-shaped shell
 
 The app is laid out like an installed Android/iOS app: a sticky app bar with a status dot
-and a Drive shortcut, a five-item bottom navigation (Chat · Voice · Drafts · Drive ·
-Setup), bottom sheets with a drag handle, and no double-tap zoom or text selection on
-controls. Safe-area insets are respected on notched phones.
+and a Drive shortcut, a seven-item bottom navigation (Chat · Voice · Office · Intezaar ·
+Drafts · Drive · Setup), bottom sheets with a drag handle, and no double-tap zoom or text
+selection on controls. Safe-area insets are respected on notched phones.
+
+**Intezaar** is the queued-approval tab: when one reply proposes two or three actions,
+they land here as one list with a count badge instead of three dialogs in a row. Only
+`gmail_draft`, `make_document`, `remember` and `add_task` can wait (24 hours, then they
+expire); anything proposed in a turn that read mail, calendar or GitHub, and anything that
+changes the outside world, is still confirmed on the spot.
 
 ### Drive is always one link away
 
