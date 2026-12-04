@@ -76,6 +76,8 @@
   const PENDING = window.JENNI_PENDING;
   const SILENCE = window.JENNI_SILENCE;   // what quiet means, in one place
   const IDLE = window.JENNI_IDLE;         // work that happens after the answer
+  const NAV = window.JENNI_NAV;           // the bottom bar, as data
+  const INSTALL = window.JENNI_INSTALL;   // installable-app state machine
   const PRO = window.JENNI_PROACTIVE;
   const EVALS = window.JENNI_EVALS;
   const AGENT = window.JENNI_AGENT || {};
@@ -1787,6 +1789,8 @@
     activeSpeaker: null,
     /* Two-way-loop bookkeeping: consecutive dead turns (provider down, mic
        refused) and the timer that speaks the "provider down" notice once. */
+    installCtl: null,
+    installToldIos: false,
     deadStreak: 0,
     retryNotice: null,
     lastUserAt: 0,
@@ -3879,7 +3883,10 @@
 
   /* ══════════════════════════════════════════════════════════════ SHEETS */
 
-  const ROUTES = ['chat', 'voice', 'office', 'drafts', 'drive', 'waiting', 'setup'];
+  /* One list, in docs/nav.js, so the bar, the router and the tests cannot
+     disagree about what a tab is. Office and Setup are still routable even
+     though they are no longer in the bar. */
+  const ROUTES = NAV ? NAV.routes() : ['chat', 'voice', 'office', 'drafts', 'drive', 'waiting', 'setup'];
 
   function openSheet(name, options = {}) {
     closeSheets({ keepMemory: true });
@@ -3926,6 +3933,7 @@
 
   function routeFromLocation() {
     const raw = (location.hash || '').replace(/^#/, '').split('?')[0];
+    if (NAV) return NAV.route(raw);
     return ROUTES.includes(raw) ? raw : '';
   }
 
@@ -3946,7 +3954,10 @@
     if (voice.mode) active = 'voice';
     else {
       const open = [...document.querySelectorAll('.sheet')].find((s) => !s.hidden);
-      if (open) active = open.id.replace('sheet-', '');
+      // Office and Setup are not tabs any more. Lighting nothing would look
+      // like the bar had lost track of where you are, so they keep Chat lit —
+      // which is also the truth: they were opened from the conversation.
+      if (open) active = NAV ? NAV.activeTab(open.id.replace('sheet-', '')) : open.id.replace('sheet-', '');
     }
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('is-on', t.dataset.tab === active));
     const waitCount = $('waitCount');
@@ -5011,6 +5022,15 @@
       paintMemory();
     }
 
+    /* Office lost its tab to the composer row: making a notice is something you
+       ask for, not a place you go. Same sheet, same ids, one new door. */
+    if ($('btnComposerPlus')) {
+      $('btnComposerPlus').addEventListener('click', () => {
+        unlockAudio();
+        openSheet('office');
+      });
+    }
+
     document.querySelectorAll('.tab').forEach((tab) => {
       tab.addEventListener('click', () => {
         const name = tab.dataset.tab;
@@ -5339,6 +5359,11 @@
       $('setupModel').value = PRESETS.groq.model;
       $('setupTranscribe').value = PRESETS.groq.transcribe;
     }
+    wireInstall();
+    // The bar's column count comes from the bar itself: a hard-coded repeat(6)
+    // outlived the seven-tab layout and left a dangling empty cell.
+    if (NAV) document.documentElement.style.setProperty('--tab-count', String(NAV.TABS.length));
+
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').then((reg) => {
@@ -5354,6 +5379,53 @@
         }).catch(() => { /* offline cache is optional */ });
       });
     }
+  }
+
+  /* ── install as a real app ────────────────────────────────────────────────
+     The manifest and worker were already here, but nothing ever asked the
+     browser to install, so on Android Jenni stayed a tab forever and on iOS
+     nobody knew it *could* be installed. `beforeinstallprompt` fires once,
+     early, and is gone if you let it pass — so the listener goes on before any
+     of the heavier boot work, and the event is kept until the owner is ready. */
+  function wireInstall() {
+    if (!INSTALL) return;
+    const paint = (info) => paintInstallBar(info);
+    const ctl = INSTALL.createController(window, paint);
+    state.installCtl = ctl;
+    window.addEventListener('beforeinstallprompt', (ev) => ctl.capture(ev));
+    window.addEventListener('appinstalled', () => { ctl.markInstalled(); toast('Install ho gaya — home screen par icon hai.', false); });
+    if ($('btnInstallGo')) {
+      $('btnInstallGo').addEventListener('click', () => {
+        ctl.install().then(({ outcome }) => {
+          if (outcome === 'accepted') { paintInstallBar(ctl.status()); }
+          else paintInstallBar(ctl.status());
+        });
+      });
+    }
+    if ($('btnInstallLater')) $('btnInstallLater').addEventListener('click', () => { ctl.dismiss(); paintInstallBar(ctl.status()); });
+    // First paint: iOS and unsupported browsers can be answered immediately
+    // (there is no event to wait for), Android may still be waiting for one.
+    paintInstallBar(ctl.status());
+    setTimeout(() => paintInstallBar(ctl.status()), 2500);   // and once the event has had time to arrive
+  }
+
+  function paintInstallBar(info) {
+    const bar = $('installBar');
+    if (!bar || !info) return;
+    const offer = INSTALL ? INSTALL.shouldOffer(info, { dismissed: info.dismissed, standalone: info.state === 'installed' }) : false;
+    // "ready" is the only state we can act on. iOS gets one gentle sentence
+    // once, because there the instruction *is* the feature; unsupported
+    // browsers get nothing at all rather than a dead button.
+    if (!offer) {
+      const explainOnce = info.state === 'ios' && !info.dismissed && !state.installToldIos;
+      if (!explainOnce) { bar.hidden = true; return; }
+      state.installToldIos = true;
+    }
+    $('installTitle').textContent = info.title;
+    $('installBody').textContent = info.body;
+    $('btnInstallGo').hidden = !info.canAsk;
+    $('btnInstallLater').textContent = info.canAsk ? 'Baad me' : 'Samajh gaya';
+    bar.hidden = false;
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

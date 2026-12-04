@@ -39,9 +39,23 @@ work on top of that.
 ### Mobile-shaped shell
 
 The app is laid out like an installed Android/iOS app: a sticky app bar with a status dot
-and a Drive shortcut, a seven-item bottom navigation (Chat · Voice · Office · Intezaar ·
-Drafts · Drive · Setup), bottom sheets with a drag handle, and no double-tap zoom or text
-selection on controls. Safe-area insets are respected on notched phones.
+and a Drive shortcut, a five-item bottom navigation (Chat · Voice · Intezaar · Drafts ·
+Drive), bottom sheets with a drag handle, and no double-tap zoom or text selection on
+controls. Safe-area insets are respected on notched phones.
+
+**Installable, properly.** `beforeinstallprompt` used to fire and be thrown away, so on
+Android Jenni stayed a browser tab forever and on iOS nobody knew it could be installed at
+all. `docs/install.js` captures the event and offers one install row — once, with "baad me"
+remembered, never inside an installed window. On iOS it shows the Share-sheet instructions
+instead of a button that could not work. The bar's column count comes from `docs/nav.js`,
+so adding or removing a tab cannot leave a dangling empty cell.
+
+**Five tabs, not seven.** Office lost its tab to the composer's `＋` (making a notice is
+something you ask for, not a place you go) and Setup's tab went to the app-bar gear that
+already opened it — two doors to one room. Nothing was deleted: `#office` and `#setup`
+still route, and an off-tab sheet keeps Chat lit so the bar never looks lost. Setup's
+eighteen sections are now four collapsible groups (the first open, because a fresh install
+needs a key); every control and every id is still there.
 
 **Intezaar** is the queued-approval tab: when one reply proposes two or three actions,
 they land here as one list with a count badge instead of three dialogs in a row. Only
