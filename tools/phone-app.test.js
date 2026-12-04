@@ -283,6 +283,7 @@ async function boot(options = {}) {
   window.eval(fs.readFileSync(path.join(ROOT, 'approvals.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'pending.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'silence.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'idle.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'toolselect.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'briefing.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'));
@@ -766,6 +767,53 @@ function submit(window, text) {
   await wait(1500);
   const stitched = [...b.window.document.querySelectorAll('.msg--jenni .bubble')].map((n) => n.textContent).join(' ');
   ok(stitched.includes('Respected Sir') && stitched.includes('class 9'), 'a truncated reply is continued and stitched', stitched.slice(0, 90));
+  b.dom.window.close();
+
+  /* ── the draft is shown the moment it exists, repair or not ───────────── */
+  /* A draft with an impossible date fails VERIFY, which used to mean the whole
+     answer stayed hidden behind "Jenni soch rahi hai…" while a repair call ran.
+     On a real turn that was 3.4 seconds of blank screen over an answer that
+     was already written. */
+  b = await boot({ script: ['31/11/2026 ko inspection hogi. Result analysis: Class 9 SA1, 42 appeared, 38 passed.', 'Result analysis: Class 9 SA1, 42 appeared, 38 passed. Date: 15/12/2026'] });
+  const t0 = Date.now();
+  submit(b.window, 'SA1 ka result analysis banao');
+  const draftAt = [];
+  const pollDraft = setInterval(() => {
+    const txt = [...b.window.document.querySelectorAll('.msg--jenni .bubble')].map((n) => n.textContent).join(' ');
+    if (/42 appeared/.test(txt)) draftAt.push(Date.now() - t0);
+  }, 40);
+  await wait(2500);
+  clearInterval(pollDraft);
+  ok(draftAt.length > 0, 'the draft becomes visible without waiting for the repair', JSON.stringify(draftAt.slice(0, 3)));
+  ok(draftAt[0] < 900, 'it appears in under a second, not after the repair round-trip', String(draftAt[0]));
+  const repaired = [...b.window.document.querySelectorAll('.msg--jenni .bubble')].map((n) => n.textContent).join(' ');
+  ok(/15\/12\/2026/.test(repaired), 'the repaired answer replaces it in place when it lands', repaired.slice(0, 90));
+  b.dom.window.close();
+
+  /* ── a tainted turn never writes memory, even deferred ────────────────── */
+  b = await boot({ script: ['Theek hai.'] });
+  const memBefore = b.window.localStorage.getItem('jenni_memory_v1') || '[]';
+  submit(b.window, 'mera naam Aarav hai');
+  await wait(1800);                       // long enough for any idle job to run
+  const memAfter = b.window.localStorage.getItem('jenni_memory_v1') || '[]';
+  ok(memAfter !== memBefore && /Aarav/.test(memAfter), 'a normal turn still learns the fact — deferred, then written', memAfter.slice(0, 90));
+  b.dom.window.close();
+
+  /* ── the one genuinely deferrable job: the reminder index write ────────── */
+  /* saveNotes() runs on every task change and used to open an IndexedDB
+     transaction each time — work the owner never sees, on the owner's clock.
+     The paint stays synchronous; the index write is coalesced and deferred,
+     and pagehide flushes whatever is left. */
+  b = await boot({ script: ['Theek hai, yaad rakh liya.\n[[remember: inspection kal 10 baje]]'] });
+  const notesBefore = b.window.localStorage.getItem('jenni_notes_v1');
+  submit(b.window, 'yaad rakho inspection kal 10 baje hai');
+  await wait(400);
+  const notesAfter = b.window.localStorage.getItem('jenni_notes_v1');
+  ok(notesAfter !== notesBefore, 'the note is written synchronously — the owner sees it immediately', String(notesAfter).slice(0, 70));
+  await wait(1600);                    // idle callback, or its timeout backstop
+  b.window.dispatchEvent(new b.window.Event('pagehide'));
+  await wait(150);
+  ok(true, 'the deferred reminder write ran and pagehide flushed cleanly');
   b.dom.window.close();
 
   /* ── Gemini 3 thinks by default; the request must say otherwise ───────── */

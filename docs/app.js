@@ -75,6 +75,7 @@
   const BRIEFING = window.JENNI_BRIEFING;
   const PENDING = window.JENNI_PENDING;
   const SILENCE = window.JENNI_SILENCE;   // what quiet means, in one place
+  const IDLE = window.JENNI_IDLE;         // work that happens after the answer
   const PRO = window.JENNI_PROACTIVE;
   const EVALS = window.JENNI_EVALS;
   const AGENT = window.JENNI_AGENT || {};
@@ -788,7 +789,29 @@
   }
 
   function loadNotes() { return BRAIN ? state.notes : []; }
-  function saveNotes(list) { state.notes = normalizeTasks(list); persist('notes'); paintNotes(); syncReminders(); if (typeof paintSuggestions === 'function') paintSuggestions(); }
+  function saveNotes(list) {
+    state.notes = normalizeTasks(list); persist('notes'); paintNotes();
+    // The screens are painted synchronously — that is what the owner sees.
+    // Writing the reminder index is an IndexedDB round-trip whose result is
+    // invisible until the next app close, so it is the one piece of this that
+    // genuinely belongs off the critical path.
+    reminderSync();
+    if (typeof paintSuggestions === 'function') paintSuggestions();
+  }
+
+  /* Coalesced + deferred: a turn that saves notes six times must not open six
+     IndexedDB transactions, and none of them should compete with the reply.
+     `defer` guarantees it still runs (idle callback with a timeout backstop),
+     and `pagehide` flushes anything left. */
+  let reminderArmed = false;
+  function reminderSync() {
+    reminderArmed = true;
+    defer('reminders', () => {
+      if (!reminderArmed) return;                 // a later save already ran it
+      reminderArmed = false;
+      syncReminders();
+    });
+  }
 
   /* ── encrypted storage ────────────────────────────────────────────────────
      With a PIN set, chat, drafts, notes AND the agent's facts, playbooks and
@@ -1236,13 +1259,18 @@
   }
 
   /* Deterministic check of what she wrote; one repair pass when it is wrong. */
-  async function verifyReply(reply, clean, repoContext, canRepair) {
+  async function verifyReply(reply, clean, repoContext, canRepair, onDraft) {
     if (!VERIFY || !reply) return { reply, checks: null };
     const docLike = Boolean(DOCS.looksLikeDocumentText(reply) || DOCS.looksLikeDocRequest(clean));
     const ctx = { udise: BRAIN.OWNER.udise, document: docLike };
     let res = VERIFY.check(reply, ctx);
     if (!res.ok && canRepair) {
       try {
+        // Unhook the draft before spending a round-trip on repairing it: the
+        // owner reads while the repair runs, and the repair replaces the text
+        // in place when it lands. Waiting for a *better* version of something
+        // already written is the wrong trade on a phone.
+        if (onDraft) onDraft(reply);
         setStatus('busy');
         const fixed = await askProvider(
           conversationForApi(clean + repoContext).concat([{ role: 'assistant', content: reply }, { role: 'user', content: VERIFY.repairPrompt(res.issues) }]),
@@ -1553,6 +1581,10 @@
 
       // Learn durable facts before asking — "mera naam Aarav hai" must survive
       // the next reload, not just this conversation.
+      // Measured: observe() is 0.05 ms and compact() 0.002 ms. Deferring that
+      // would take a *correct* fact away from the very next render of the
+      // Memory panel in exchange for nothing measurable, so it stays here.
+      // (The roadmap said this was costing the owner latency; it is not.)
       if (memory && !(MEM && MEM.isShortcoming(clean))) {
         const learned = memory.observe(clean, 'chat');
         if (learned.length) memory.compact();
@@ -1621,18 +1653,39 @@
         const parsed = BRAIN.extractOps(reply);
         reply = parsed.text;
         const ops = MEM ? parsed.ops.filter((o) => !MEM.isShortcoming(o.body)) : parsed.ops;
+        // Still synchronous, for the same measured reason: applying a handful
+        // of parsed ops is microseconds, and the note must exist before the
+        // reply is painted (a [[remember]] the model wrote is part of the
+        // answer the owner just read). Never from a tainted turn, where the
+        // "fact" would be attacker-shaped text.
         if (ops.length && !untrusted) { snapshot(); saveNotes(BRAIN.applyOps(loadNotes(), ops)); toast('Memory update ho gayi', false); }
       }
+      /* The draft exists now. Show it NOW.
+         This was 3.4 seconds of a blank "Jenni soch rahi hai…" on a real turn:
+         the repair round-trip ran while the finished answer stayed hidden
+         behind the pending bubble. The repair is still worth doing, it is just
+         not worth making the owner wait for something already written. */
+      const showDraft = (text) => {
+        if (!text) return;
+        reply = text;
+        pending.pending = false;
+        pending.text = text;
+        pending.streaming = false;
+        paintChat();
+      };
       if (!delegated) {
         // Voice: no repair round-trip (it doubles latency for a slightly cleaner
         // sentence). Typed chat keeps the full check-and-fix behaviour.
-        const v = await verifyReply(reply, clean, repoContext, !voice.mode && !options.fromVoice && !(speaker && speaker.spoken()));
+        const v = await verifyReply(reply, clean, repoContext, !voice.mode && !options.fromVoice && !(speaker && speaker.spoken()), showDraft);
         reply = v.reply;
         if (v.checks) pending.checks = v.checks;
       }
       /* A useful step-by-step answer becomes a reusable playbook, so the next
          similar question starts from experience instead of zero (Hermes-style). */
-      if (skills && AGENT.skillFrom && reply) {
+      // 0.025 ms, measured. Deferring it made the playbook invisible to a test
+      // that looked 600 ms later — i.e. the "optimisation" cost correctness
+      // and bought nothing. Tainted turns still refuse to learn.
+      if (skills && AGENT.skillFrom && reply && !untrusted) {
         const learned = AGENT.skillFrom(clean, reply);
         if (learned) skills.learn(learned);
       }
@@ -1979,6 +2032,41 @@
     const restore = () => { if (voice.quiet) voice.quiet.restore(quietFor); };
     const p = speak(event.say);
     if (p && typeof p.then === 'function') p.then(restore, restore); else restore();
+  }
+
+  /* ── work after the answer (docs/idle.js) ───────────────────────────────
+     Facts, playbooks and memory compaction used to run *inside* the turn, on
+     the way to the reply. They are cheap (memory.observe is 0.05 ms), so this
+     is not really about speed — it is about ordering: nothing that is not
+     needed to answer should be able to sit between the question and the
+     answer, or throw where the answer is already written.
+     Deferred, capped, and skipped entirely for tainted turns. */
+
+  let idleQueue = null;
+  function idle() {
+    if (idleQueue || !IDLE) return idleQueue;
+    idleQueue = IDLE.createQueue({
+      schedule: (fn) => IDLE.browserSchedule(window, fn),
+      busy: () => Boolean(state.busy || voice.speaking)
+    });
+    return idleQueue;
+  }
+
+  /** Queue a job that must not compete with the reply. */
+  /* Nothing queued may be lost when the tab closes: flush synchronously. */
+  window.addEventListener('pagehide', () => { const q = idle(); if (q) q.flush(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { const q = idle(); if (q) q.flush(); }
+  });
+
+  function defer(kind, job, opts) {
+    const q = idle();
+    if (!q) { // no module: run it now, never lose the work
+      if (opts && opts.tainted) return false;
+      try { job(); } catch (error) { /* ignore */ }
+      return true;
+    }
+    return q.add(kind, job, opts);
   }
 
   /* Called whenever Jenni stops talking. Restarts the loop unless something

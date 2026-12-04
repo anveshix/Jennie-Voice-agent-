@@ -136,6 +136,41 @@ the same two passes, with three deliberate changes:
 `tags` also feed `matchPacks`, so a pack whose description is thin but whose
 author tagged it `routine` still answers "रूटीन बनाओ".
 
+### f. Background work — and the measurement that said "don't" (from
+`core/extraction.py`)
+
+OpenJarvis extracts facts on a background thread so the owner never waits. The
+obvious port is `requestIdleCallback`. Before writing it I measured the work:
+
+    memory.observe()      0.05 ms
+    memory.compact()      0.002 ms
+    AGENT.skillFrom()     0.025 ms
+    VERIFY.check()        0.05 ms
+
+Moving 0.05 ms off the critical path buys nothing, and deferring it is actively
+worse: the fact is missing from the next render of the Memory panel, the
+playbook is not there when the owner asks "ab kya sikha?". I wrote the queue,
+wired it to those three jobs, and **two existing tests failed** — which was the
+measurement telling me the same thing in a language I could not argue with.
+All three went back to synchronous.
+
+The 3.4 seconds the roadmap was actually pointing at were somewhere else:
+`verifyReply`'s repair round-trip ran while the finished draft stayed hidden
+behind "Jenni soch rahi hai…" (measured: draft ready at 200 ms, visible at
+3.4 s). The fix is one line of ordering — paint the draft, then repair.
+
+`docs/idle.js` still exists, because one job genuinely qualifies: the IndexedDB
+reminder index, written on every note save and invisible until the next app
+close. It is now coalesced, deferred, and flushed on `pagehide`. The queue
+enforces the two rules that did matter — never during a turn or while she is
+speaking, and never from a tainted turn — and `browserSchedule` keeps a timeout
+backstop because Chrome may postpone an idle callback for seconds and Safari
+has none at all.
+
+The lesson is worth keeping in the file: **a roadmap item is a hypothesis, not
+an instruction.** This one named the wrong bottleneck, and porting it faithfully
+would have cost correctness for no gain.
+
 ---
 
 ## 2. What was deliberately NOT taken
