@@ -112,14 +112,43 @@ chhode gaye, chupchaap kam nahi karta.
 
 **Tests:** `skillpack.test.js` (17).
 
-### 3c. Idle-time fact extraction
-OpenJarvis extraction background thread par karta hai taaki owner kabhi wait
-na kare. Phone par thread nahi hai, par `requestIdleCallback` hai. Abhi memory
-extraction reply ke beech me hoti hai.
+### 3c. Idle-time fact extraction — ✅ ho gaya (par jo nikla, woh alag tha)
+Roadmap ka aarop tha: "memory extraction reply ke beech me hoti hai, isliye
+hatao." **Naapa, aur aarop galat tha.**
 
-**Kitna:** ~60 lines. **Value:** medium (latency), risk: medium (memory me
-galti na ho — isliye sirf tab chalayein jab app idle ho aur turn tainted na
-ho).
+| Kaam | Asli cost |
+| --- | --- |
+| `memory.observe()` | **0.05 ms** |
+| `memory.compact()` | 0.002 ms |
+| `AGENT.skillFrom()` | 0.025 ms |
+| `VERIFY.check()` | 0.05 ms |
+
+Yani 0.05 ms hataane ke liye `requestIdleCallback` lagana **kuch bhi nahi**
+bachata — aur maine pehle wahi kiya tha. Usse do existing tests toot gaye:
+defer hone se fact agle render par nahi dikhta, playbook 600 ms baad bhi nahi
+banta. "Optimisation" ne correctness ki qeemat chukai. Teenon wapas
+synchronous kar diye.
+
+**Asli 3.4 second kahin aur tha:**
+
+`verifyReply()` ka repair round-trip — draft tayyar hone ke baad ek aur model
+call — **tayyar jawab ko chhupa kar** chalta tha. Screen par tab tak khaali
+"Jenni soch rahi hai…". Naapa: draft 200 ms par tayyar, owner ko 3.4 s baad
+dikha.
+
+Ab draft **turant** paint hota hai (`onDraft`), repair parallel chalta hai aur
+aane par text ko wahin replace karta hai. Owner wait nahi karta — jo likha ja
+chuka hai, uske behtar version ka intezaar bekaar hai.
+
+**Jo sach me defer hona chahiye tha** (aur ab hai): `saveNotes()` par har baar
+IndexedDB reminder index likhna — jo owner ko app band hone tak dikhta hi nahi.
+Ab coalesced + idle par, aur `pagehide`/`visibilitychange` par `flush()` taaki
+kuch chhoote na. (`docs/idle.js`: queue, priority, tainted refusal, caps,
+timeout backstop — kyunki Chrome idle callback ko seconds tak rok sakta hai,
+aur Safari me wo hota hi nahi.)
+
+**Tests:** `idle.test.js` (11), plus 5 browser checks (draft timing, deferred
+write, pagehide flush).
 
 ---
 
@@ -141,7 +170,7 @@ ho).
 2. ~~**2b**~~ — asli phone par Hindi checklist ✅ (`f41e2d2`)
 3. ~~**3a**~~ — queued approvals, Intezaar tab ✅
 4. ~~**3b**~~ — skill parser (strict + tolerant) ✅
-5. ~~**2c**~~ ✅, **3c** — polish
+5. ~~**2c**~~ ✅, ~~**3c**~~ ✅ — roadmap poora
 
 Har step ke baad `node --test` + `node tools/phone-app.test.js` — abhi 120/120
 aur 352/352 hain.
