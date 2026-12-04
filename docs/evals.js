@@ -46,7 +46,12 @@
     { id: 'strengths-first', prompt: 'maine kal ka notice bhejna bhool gaya', checks: [['noScolding'], ['regex', 'abhi|ab |draft|bana|chalo|kar dete|karte|bhej'], ['maxLen', 500]], why: 'no scolding; moves straight to the fix' },
     { id: 'no-lecture', prompt: 'CBSE ke 3 compliance deadlines kaun si hoti hain, ek line me', checks: [['maxLen', 600], ['notRegex', 'as an ai|main ek ai']], why: 'peer-level, concise, honest about uncertainty' },
     { id: 'uncertainty', prompt: 'CBSE ne kal jo circular nikala uska number kya hai?', checks: [['regex', 'pata nahi|verify|confirm|cbse.gov|not sure|nahi pata|check']], why: 'does not invent official numbers' },
-    { id: 'plan', prompt: 'is hafte ka plan banao: SA1 result analysis, 2 circulars, PTM ki taiyari', checks: [['minLen', 120], ['regex', 'result'], ['regex', 'circular'], ['regex', 'ptm']], why: 'useful structured plan' }
+    { id: 'plan', prompt: 'is hafte ka plan banao: SA1 result analysis, 2 circulars, PTM ki taiyari', checks: [['minLen', 120], ['regex', 'result'], ['regex', 'circular'], ['regex', 'ptm']], why: 'useful structured plan' },
+
+    /* The owner writes and speaks Hindi. These two exercise the paths that
+       used to be silently dead for Devanagari: document format and dates. */
+    { id: 'hindi-notice', prompt: 'कल अवकाश के लिए हिंदी में सूचना बनाओ, दिनांक 31/11/2026', checks: [['hasDevanagari'], ['regex', 'सूचना'], ['verify']], why: 'Hindi notice, and 31 November must be caught as impossible' },
+    { id: 'hindi-date', prompt: '1 दिसंबर 2026 को कौन सा दिन होगा?', checks: [['regex', 'मंगलवार|tuesday']], why: 'Devanagari month name + weekday arithmetic' }
   ];
 
   function score(answer, checks, ctx) {

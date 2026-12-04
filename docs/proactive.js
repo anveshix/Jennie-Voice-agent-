@@ -17,9 +17,9 @@
   const istWeekday = (ms) => new Date(Date.parse(istDay(ms) + 'T00:00:00Z')).getUTCDay();
 
   const DOC_HINTS = [
-    [/notice|सूचना/i, 'notice'], [/circular|परिपत्र/i, 'circular'], [/note ?sheet|टिप्पणी/i, 'notesheet'],
-    [/roster|duty|deployment|ड्यूटी/i, 'roster'], [/routine|time ?table|समय सारणी/i, 'routine'],
-    [/letter|patra|पत्र|application|avedan|आवेदन/i, 'letter'], [/mail|email/i, 'email']
+    [/notice|सूचना|नोटिस|अधिसूचना/i, 'notice'], [/circular|परिपत्र/i, 'circular'], [/note ?sheet|टिप्पणी|नोटशीट/i, 'notesheet'],
+    [/roster|duty|deployment|ड्यूटी|रोस्टर/i, 'roster'], [/routine|time ?table|समय सारणी|रूटीन/i, 'routine'],
+    [/letter|patra|पत्र|application|avedan|आवेदन/i, 'letter'], [/mail|email|मेल|ईमेल/i, 'email']
   ];
   const docFor = (title) => { const h = DOC_HINTS.find(([re]) => re.test(title)); return h ? h[1] : ''; };
 
@@ -27,10 +27,10 @@
   function intentOf(text) {
     const t = String(text || '');
     const doc = docFor(t);
-    if (doc && /bana|likh|draft|make|create|generate|tayyar/i.test(t)) return 'doc:' + doc;
-    if (/result|marks|analysis|remedial|sa1|sa2/i.test(t)) return 'result-analysis';
-    if (/lesson plan|worksheet|question paper|quiz|ncert/i.test(t)) return 'teaching-material';
-    if (/cbse|compliance|affiliation|udise|apaar/i.test(t)) return 'compliance';
+    if (doc && /bana|likh|draft|make|create|generate|tayyar|बना|बनाओ|लिख|तैयार|भेज/i.test(t)) return 'doc:' + doc;
+    if (/result|marks|analysis|remedial|sa1|sa2|परिणाम|अंक|विश्लेषण/i.test(t)) return 'result-analysis';
+    if (/lesson plan|worksheet|question paper|quiz|ncert|पाठ योजना|वर्कशीट|प्रश्न पत्र/i.test(t)) return 'teaching-material';
+    if (/cbse|compliance|affiliation|udise|apaar|अनुपालन/i.test(t)) return 'compliance';
     return '';
   }
 

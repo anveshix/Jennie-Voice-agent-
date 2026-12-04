@@ -59,6 +59,55 @@
     return e;
   }
 
+  /* ── backend policy (borrowed from OpenJarvis's speech/_tts_discovery.py) ──
+   *
+   * Try the owner's choice first, then a local-first priority list, and never
+   * re-try a backend that already failed in this session. Voice ids are
+   * backend-specific, so a fallback backend gets its own default rather than
+   * carrying an id it will not recognise.
+   */
+  const TTS_ORDER = ['browser', 'eleven', 'compat'];     // free/local first, then cloud
+  const STT_ORDER = ['default', 'eleven', 'compat'];
+  const DEFAULT_TTS_VOICE = { eleven: '', compat: 'alloy' };
+
+  function defaultVoice(engine, cfg) {
+    if (engine === 'browser') return '';
+    if (engine === 'eleven') return '';
+    if (engine === 'compat') return cfg && cfg.voice ? cfg.voice : DEFAULT_TTS_VOICE.compat;
+    return '';
+  }
+
+  /**
+   * The engine Jenni should actually use this session.
+   * @param {'tts'|'stt'} kind
+   * @param {{tts: object, stt: object}} cfg  a normalised config
+   * @param {Set<string>} attempted  engines that already failed (mutated)
+   * @returns {{engine: string, cfg: object} | null}  null = nothing external
+   */
+  function choose(kind, cfg, attempted) {
+    const c = cfg || {};
+    const order = kind === 'stt' ? STT_ORDER : TTS_ORDER;
+    const preferred = kind === 'stt' ? (c.stt && c.stt.engine) : (c.tts && c.tts.engine);
+    const seen = attempted || new Set();
+    const engines = [preferred].concat(order).filter(Boolean);
+    for (const engine of engines) {
+      if (seen.has(engine)) continue;
+      if (kind === 'tts') {
+        if (engine === 'browser') return { engine, cfg: Object.assign({}, c.tts, { engine: 'browser' }) };
+        if (engine === 'eleven' && c.tts && c.tts.engine === 'eleven' && c.tts.key && c.tts.voice) return { engine, cfg: c.tts };
+        if (engine === 'compat' && c.tts && c.tts.engine === 'compat' && safeBase(c.tts.base)) return { engine, cfg: Object.assign({}, c.tts, { voice: defaultVoice('compat', c.tts) }) };
+      } else {
+        if (engine === 'default') return { engine, cfg: { engine: 'default' } };
+        if (engine === 'eleven' && c.stt && c.stt.engine === 'eleven' && (c.stt.key || (c.tts && c.tts.key))) return { engine, cfg: c.stt };
+        if (engine === 'compat' && c.stt && c.stt.engine === 'compat' && safeBase(c.stt.base)) return { engine, cfg: c.stt };
+      }
+    }
+    return null;
+  }
+
+  const chooseTts = (cfg, attempted) => choose('tts', cfg, attempted);
+  const chooseStt = (cfg, attempted) => choose('stt', cfg, attempted);
+
   /** → { engine, synth(text, {signal}) → Promise<Blob> } */
   function createTts(cfg, fetchImpl) {
     const f = fetchImpl || (typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null);
@@ -192,5 +241,5 @@
     };
   }
 
-  return { normalizeConfig, createTts, createStt, createPlayer, listElevenVoices, safeBase };
+  return { normalizeConfig, createTts, createStt, createPlayer, listElevenVoices, safeBase, chooseTts, chooseStt, TTS_ORDER, STT_ORDER };
 });

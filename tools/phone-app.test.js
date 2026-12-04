@@ -48,11 +48,14 @@ function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+const liveSocket = { sent: [], socket: null, urls: [] };
+
 async function boot(options = {}) {
   const retired = options.retired || null;
   const script = options.script ? options.script.slice() : null;
   const spareDown = options.spareDown || null;
   const spareOk = options.spareOk || null;
+  liveSocket.sent = []; liveSocket.socket = null; liveSocket.urls = [];
   const dom = new JSDOM(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), {
     url: 'https://anveshix.github.io/Jennie-Voice-agent-/',
     runScripts: 'outside-only',
@@ -60,7 +63,18 @@ async function boot(options = {}) {
   });
   const { window } = dom;
 
+  /* Some behaviour is deliberately time-of-day dependent (the briefing is never
+     spoken at 2 am), so a test that asserts speech pins the clock instead of
+     passing at 9 am and failing at 11 pm. */
+  if (options.now) { const fixed = options.now; window.Date.now = () => fixed; }
+
+  const toasts = [];
   window.HTMLElement.prototype.scrollTo = function () {};
+  const toastHost = window.document.getElementById('toastHost');
+  if (toastHost) {
+    new window.MutationObserver(() => { const t = toastHost.textContent.trim(); if (t) toasts.push(t); })
+      .observe(toastHost, { childList: true, subtree: true, characterData: true });
+  }
   window.HTMLElement.prototype.scrollIntoView = function () {};
   window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   window.scrollTo = () => {};
@@ -96,6 +110,38 @@ async function boot(options = {}) {
     }
   }
   window.SpeechRecognition = FakeRecognition;
+
+  /* fake Gemini Live socket: records what the app sends, lets a test push packets */
+  class FakeSocket {
+    constructor(url) {
+      this.url = url; this.readyState = 0; liveSocket.urls.push(url); liveSocket.socket = this;
+      setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 5);
+    }
+    send(payload) { liveSocket.sent.push(payload); }
+    close(code, reason) { this.readyState = 3; this.onclose && this.onclose({ code: code || 1000, reason: reason || 'user' }); }
+    drop(reason) { this.readyState = 3; this.onclose && this.onclose({ code: 1006, reason: reason || 'network-error' }); }
+    push(obj) { this.onmessage && this.onmessage({ data: JSON.stringify(obj) }); }
+  }
+  window.WebSocket = FakeSocket;
+  liveSocket.push = (obj) => liveSocket.socket && liveSocket.socket.push(obj);
+  liveSocket.ready = () => liveSocket.socket && liveSocket.socket.push({ setupComplete: {} });
+  liveSocket.audio = (base64, rate) => liveSocket.push({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=' + (rate || 24000), data: base64 || 'AAAA' } }] } } });
+  liveSocket.say = (text) => liveSocket.push({ serverContent: { outputTranscription: { text }, turnComplete: true } });
+  liveSocket.interrupt = () => liveSocket.push({ serverContent: { interrupted: true } });
+
+  /* fake AudioContext: jsdom ships none, and Live voice / recorders need one */
+  const audioLog = { created: 0, played: 0, stopped: 0 };
+  class FakeAudioContext {
+    constructor() { this.sampleRate = 48000; this.state = 'running'; this.destination = {}; this.currentTime = 0; audioLog.created += 1; }
+    resume() { this.state = 'running'; return Promise.resolve(); }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createScriptProcessor() { return { connect() {}, disconnect() {}, onaudioprocess: null }; }
+    createAnalyser() { return { fftSize: 1024, connect() {}, getByteTimeDomainData(buf) { buf.fill(128); } }; }
+    createBuffer(channels, length, rate) { return { duration: length / rate, length, rate, getChannelData: () => new Float32Array(length) }; }
+    createBufferSource() { return { buffer: null, connect() {}, start() { audioLog.played += 1; }, stop() { audioLog.stopped += 1; } }; }
+    async decodeAudioData() { return { numberOfChannels: 1, sampleRate: 16000, getChannelData: () => new Float32Array(16000).fill(0.1) }; }
+  }
+  window.AudioContext = FakeAudioContext;
 
   /* fake speech synthesis */
   const tts = { spoken: [], cancelled: 0 };
@@ -214,6 +260,9 @@ async function boot(options = {}) {
   window.TextDecoder = TextDecoder;
 
   window.eval(fs.readFileSync(path.join(ROOT, 'net.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'fast.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'persona.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'live.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'security.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'docs.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'github.js'), 'utf8'));
@@ -231,10 +280,15 @@ async function boot(options = {}) {
   window.eval(fs.readFileSync(path.join(ROOT, 'verify.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'budget.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'memory.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'approvals.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'pending.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'silence.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'toolselect.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'briefing.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'));
   await wait(180);
 
-  return { dom, window, rec, tts, calls, $: (id) => window.document.getElementById(id) };
+  return { dom, window, rec, tts, calls, live: liveSocket, audio: audioLog, toasts, $: (id) => window.document.getElementById(id), $$: (sel) => Array.from(window.document.querySelectorAll(sel)) };
 }
 
 function submit(window, text) {
@@ -264,11 +318,13 @@ function submit(window, text) {
   /* ── mobile shell ──────────────────────────────────────────────────────── */
   b = await boot();
   const navItems = [...b.window.document.querySelectorAll('.tab')];
-  ok(navItems.length === 6, 'bottom navigation has six items', navItems.map((t) => t.textContent.trim()).join('/'));
+  ok(navItems.length === 7, 'bottom navigation has seven items', navItems.map((t) => t.textContent.trim()).join('/'));
+  ok(navItems.some((t) => /Intezaar/.test(t.textContent)), 'a tab exists for the queued proposals');
   ok(navItems.every((t) => t.querySelector('svg')), 'every nav item has an icon');
   ok(b.$('appbarTitle') !== null && b.$('brandMeta') !== null, 'app bar shows title and provider');
   ok(b.$('btnDriveQuick') !== null, 'app bar has a Drive shortcut');
   ok(b.$('driveBadge').hidden === false, 'Drive badge visible while unconnected');
+
 
   /* nav: chat / voice / drafts / drive / setup */
   navItems.find((t) => t.dataset.tab === 'drafts').click();
@@ -277,6 +333,7 @@ function submit(window, text) {
   navItems.find((t) => t.dataset.tab === 'chat').click();
   await wait(60);
   ok(b.$('sheet-drafts').hidden === true, 'Chat closes sheets');
+
 
   /* ── drive link behaviour ──────────────────────────────────────────────── */
   navItems.find((t) => t.dataset.tab === 'drive').click();
@@ -298,6 +355,36 @@ function submit(window, text) {
   ok(JSON.parse(b.window.localStorage.getItem('jenni_drive_v1') || '{}').clientId === '123-abc.apps.googleusercontent.com', 'client id saved');
   ok(b.$('driveConnectLink').dataset.action === 'connect', 'with a client id the link becomes a connect action');
   ok(b.$('driveConnectLink').getAttribute('href') === '#connect', 'connect link is an in-page action');
+  b.dom.window.close();
+
+  /* ── Intezaar: several proposals become one reviewable list ──────────────── */
+  const seedItem = (id, preview) => JSON.stringify([{ id, name: 'add_task', args: { title: preview }, preview, created: Date.now(), expires: Date.now() + 86400000, status: 'pending' }]);
+  b.dom.window.close();
+  b = await boot({ seed: { jenni_pending_v1: (() => {
+    const a = JSON.parse(seedItem('p1', 'DEO ko notice ka draft'));
+    const c = JSON.parse(seedItem('p2', 'Kal 10 baje inspection yaad dila'));
+    return JSON.stringify(a.concat(c));
+  })() } });
+  const waitTab = [...b.window.document.querySelectorAll('.tab')].find((t) => /Intezaar/.test(t.textContent));
+  ok(waitTab !== undefined, 'the Intezaar tab is reachable');
+  ok(b.$('waitCount') && b.$('waitCount').textContent === '2', 'the tab badge counts what is waiting', b.$('waitCount') && b.$('waitCount').textContent);
+  waitTab.click();
+  await wait(120);
+  ok(!b.$('sheet-waiting').hidden, 'tapping the tab opens the waiting sheet');
+  const cardsBefore = b.$('waitingList').querySelectorAll('.card').length;
+  ok(cardsBefore === 2, 'both proposals are listed, each with its own decision', String(cardsBefore));
+  ok(/DEO ko notice/.test(b.$('waitingList').textContent), 'a card says what will happen, in plain words');
+  ok(b.$('waitingAll').hidden === false, 'with two items there is a one-tap "sab kar do"');
+  const yes = [...b.$('waitingList').querySelectorAll('button')].find((x) => /Kar do/.test(x.textContent));
+  yes.click();
+  await wait(120);
+  ok(b.$('waitingList').querySelectorAll('.card').length === 1, 'saying "kar do" removes just that one');
+  const no = [...b.$('waitingList').querySelectorAll('button')].find((x) => /Chhod do/.test(x.textContent));
+  no.click();
+  await wait(120);
+  ok(b.$('waitingList').querySelectorAll('.card').length === 0, 'saying "chhod do" throws the other away');
+  ok(/Kuch intezaar me nahi/.test(b.$('waitingList').textContent), 'the empty state explains what the tab is for');
+  ok(JSON.parse(b.window.localStorage.getItem('jenni_pending_v1') || '[]').length === 0, 'the list is cleared from storage too');
   b.dom.window.close();
 
   /* connected state shows a real Drive link */
@@ -333,10 +420,11 @@ function submit(window, text) {
   ok(b.rec.starts === 1, 'voice mode opens the mic');
   ok(b.$('app').classList.contains('is-voice'), 'app enters voice mode');
   ok(b.window.document.querySelector('.tab[data-tab="voice"]').classList.contains('is-on'), 'Voice tab highlighted during voice mode');
+  ok(b.tts.spoken.length === 1 && /haan sir/i.test(b.tts.spoken[0].text), 'voice mode greets instantly in "haan sir" style');
   b.rec.last.say('Namaste Jenni');
   await wait(1400);
-  ok(b.tts.spoken.length === 1, 'answer spoken aloud');
-  ok(b.tts.spoken[0].text.indexOf('*') === -1, 'markdown stripped before speaking');
+  ok(b.tts.spoken.length >= 2, 'answer spoken aloud');
+  ok(b.tts.spoken.every((line) => line.text.indexOf('*') === -1), 'markdown stripped before speaking');
   ok(b.rec.starts >= 2, 'mic reopened automatically');
   b.rec.last.say('ruko');
   await wait(700);
@@ -790,7 +878,9 @@ function submit(window, text) {
   ok(/21/.test(persona), 'the prompt gives her age (21)', persona.slice(0, 60));
   ok(/hasmukh|humour|mazak/i.test(persona), 'the prompt asks for a sense of humour');
   ok(/common sense|pata nahi/i.test(persona), 'the prompt asks for common sense and honest unknowns');
-  ok(/tum|yaar/i.test(persona), 'the prompt sets a casual tone, not "sir ji"');
+  ok(/\bsir\b/i.test(persona), 'the prompt addresses the owner as "sir"');
+  ok(/humble|izzat|polite/i.test(persona), 'the prompt asks for humble, polite respect');
+  ok(/short|chhote|1 chhota|2-3 chhote/i.test(persona), 'the prompt asks for very short replies');
   ok(/emoji/i.test(persona) && /bullet/i.test(persona), 'the prompt bans emoji and bullets for voice replies');
   ok(!/helpful conversational ai assistant|helpful assistant\./i.test(persona), 'the old generic assistant line is gone');
   ok(/haan|chal|done/i.test(persona), 'quick acknowledgements like "haan / chal / done" are requested');
@@ -816,10 +906,11 @@ function submit(window, text) {
   b = await boot({});
   b.$('btnVoice').click();
   await wait(120);
-  b.rec.last.say('kya haal hai');
+  b.rec.last.say('SA1 marks ka analysis karo');
   await wait(800);
   const voiceBody = JSON.parse(b.calls.filter((c) => c.url.includes('chat/completions')).pop().options.body);
-  ok(Number(voiceBody.max_tokens) <= 300, 'voice replies are capped for speed', String(voiceBody.max_tokens));
+  ok(Number(voiceBody.max_tokens) <= 200, 'voice replies are capped tight for speed', String(voiceBody.max_tokens));
+  ok(Number(voiceBody.temperature) <= 0.6, 'voice sampling is less chatty so replies stay short', String(voiceBody.temperature));
   b.$('btnVoice').click();
   await wait(150);
   b.dom.window.close();
@@ -1272,10 +1363,11 @@ function submit(window, text) {
   b.dom.window.close();
 
   /* self-test runs and reports a score */
-  b = await boot({ script: Array(16).fill('Theek hai.') });
+  const evalCount = require('../docs/evals.js').CASES.length;
+  b = await boot({ script: Array(evalCount).fill('Theek hai.') });
   b.window.document.querySelector('.tab[data-tab="setup"]').click(); await wait(200);
   b.$('btnEval').click(); await wait(1500);
-  ok(/\d+\/16 sahi/.test(b.$('evalResult').textContent), 'the self-test reports a score', b.$('evalResult').textContent);
+  ok(new RegExp('\\d+/' + evalCount + ' sahi').test(b.$('evalResult').textContent), 'the self-test reports a score', b.$('evalResult').textContent);
   ok(JSON.parse(b.window.localStorage.getItem('jenni_evals_v1') || '[]').length === 1, 'self-test history is kept');
   b.dom.window.close();
 
@@ -1413,11 +1505,63 @@ function submit(window, text) {
   b = await boot({ script: ['503', '503', '503', '503'] });
   b.$('btnVoice').click();
   await wait(120);
-  b.rec.last.say('namaste jenni');
+  b.rec.last.say('SA1 mark sheet ka analysis karo');
   await wait(6000);
   ok(b.$('app').classList.contains('is-voice'), 'voice mode stays on after a failed turn', String(b.tts.spoken.length));
-  ok(b.tts.spoken.some((line) => /busy|dikkat|galti nahi|baad/i.test(line.text)), 'the failure is spoken to the user, not just printed', JSON.stringify(b.tts.spoken.map((t) => t.text)).slice(0, 120));
+  ok(b.tts.spoken.length >= 2 && /busy|dikkat|galti nahi|baad/i.test(b.tts.spoken[b.tts.spoken.length - 1].text), 'the failure is spoken to the user, not just printed', JSON.stringify(b.tts.spoken.map((t) => t.text)).slice(0, 160));
   ok(b.rec.starts >= 2, 'the mic reopens after the failure, so the user can speak again');
+  b.dom.window.close();
+
+  /* 4b. silence: quiet is graded, and "hmm" is spoken once rather than never */
+  b = await boot({});
+  b.$('btnVoice').click();
+  await wait(1400);                       // the greeting finishes
+  const spokenAtStart = b.tts.spoken.length;
+  b.rec.last.onstart && b.rec.last.onstart();   // mic opens, nobody speaks
+  // The ladder runs on setInterval(500). Nothing may be said for the first
+  // few seconds — patience is the feature.
+  await wait(1200);
+  ok(b.tts.spoken.length === spokenAtStart, 'the first few seconds of quiet stay quiet', String(b.tts.spoken.length));
+  ok(b.window.document.getElementById('app').classList.contains('is-voice'), 'quiet does not leave voice mode');
+  b.dom.window.close();
+
+  /* 4c. a cough or "haan" is heard but never sent to the model */
+  b = await boot({});
+  b.$('btnVoice').click();
+  await wait(300);
+  const modelCalls = () => b.calls.filter((c) => c.url.includes('chat/completions')).length;
+  const beforeNoise = modelCalls();
+  b.rec.last.say('hm');
+  await wait(500);
+  b.rec.last.say('haan');
+  await wait(500);
+  ok(modelCalls() === beforeNoise, 'fillers cost zero model calls', beforeNoise + '→' + modelCalls());
+  b.rec.last.say('aaj ka briefing sunao');
+  await wait(900);
+  ok(modelCalls() === beforeNoise, 'and a real request still gets answered locally, not by a model call');
+  b.dom.window.close();
+
+  /* 4d. the whole ladder, driven by a fake clock: hmm -> nudge -> rest.
+        Each tick is 500 ms of real time, so moving Date.now() is what makes
+        the 5 s / 12 s / 25 s rungs happen inside a second. */
+  const T0 = Date.parse('2026-12-01T11:00:00+05:30');
+  b = await boot({ now: T0 });
+  b.$('btnVoice').click();
+  await wait(1500);                              // greeting spoken, mic open
+  const adv = (ms) => { b.window.Date.now = () => T0 + ms; };
+
+  adv(4000); await wait(700);
+  ok(!b.tts.spoken.some((t) => /^hmm\.?$/i.test(t.text)), 'at 4 s of quiet: still nothing said');
+
+  adv(6000); await wait(800);
+  ok(b.tts.spoken.some((t) => /^hmm\.?$/i.test(t.text)), 'at 6 s of quiet she makes one soft sound', JSON.stringify(b.tts.spoken.map((t) => t.text)));
+
+  adv(13000); await wait(900);
+  ok(b.tts.spoken.some((t) => /boliye/i.test(t.text)), 'at 13 s she asks once, plainly');
+
+  adv(26000); await wait(900);
+  ok(!b.window.document.getElementById('app').classList.contains('is-voice'), 'at 26 s the mic closes instead of spinning forever');
+  ok(b.toasts.some((t) => /mic band/i.test(t)), 'and she says so, so it does not look frozen', JSON.stringify(b.toasts));
   b.dom.window.close();
 
   /* 5. real two-way: a new sentence interrupts a turn that is still thinking */
@@ -1444,6 +1588,169 @@ function submit(window, text) {
   const afterChup = [...b.window.document.querySelectorAll('.msg--jenni .bubble')].map((n) => n.textContent).join(' | ');
   ok(!/Jawab nahi aaya/.test(afterChup), 'a deliberate Chup is not reported as a provider failure', afterChup.slice(0, 80));
   b.dom.window.close();
+
+  /* ══════════════════════════════════════════════════════════════════════
+     LIVE VOICE (Gemini 2.5 Flash native audio): one socket, both directions,
+     and the user talking cuts her off. */
+
+  /* 1. Live off (default) → the turn-based loop, no socket */
+  b = await boot({ script: ['Haan sir, kar deti hoon.'] });
+  b.$('btnVoice').click();
+  await wait(200);
+  ok(b.live.urls.length === 0, 'Live is opt-in — no socket when it is off');
+  b.dom.window.close();
+
+  /* 2. Live on with a Gemini key → setup packet, native audio, barge-in config */
+  const LIVE_CFG = Object.assign({}, CFG, { liveKey: 'AIzaFakeLiveKey1234567890' });
+  b = await boot({ cfg: LIVE_CFG, seed: { jenni_live_on: '1' } });
+  b.$('btnVoice').click();
+  await wait(300);
+  if (b.live.urls.length !== 1) {
+    console.log('DEBUG', JSON.stringify({
+      on: b.window.localStorage.getItem('jenni_live_on'),
+      cfg: JSON.parse(b.window.localStorage.getItem('jenni_cfg_v1') || 'null'),
+      state: b.window.document.getElementById('voiceState').textContent,
+      toast: b.window.document.getElementById('toastHost').textContent
+    }).slice(0, 400));
+  }
+  ok(b.live.urls.length === 1, 'Live voice opens exactly one socket', String(b.live.urls.length));
+  ok(/generativelanguage\.googleapis\.com/.test(b.live.urls[0]), 'the socket goes to Gemini');
+  ok(/key=/.test(b.live.urls[0]) && !/gsk_/.test(b.live.urls[0]), 'the Gemini key is used, not the Groq key');
+  const setup = JSON.parse(b.live.sent[0] || '{}').setup || {};
+  ok(/native-audio/.test(String(setup.model)), 'the native-audio model is requested', String(setup.model));
+  ok(setup.generationConfig && setup.generationConfig.responseModalities[0] === 'AUDIO', 'audio responses are requested');
+  ok(setup.realtimeInputConfig && setup.realtimeInputConfig.activityHandling === 'START_OF_ACTIVITY_INTERRUPTS', 'a spoken word interrupts her, server side');
+  ok(/\bsir\b/i.test(setup.systemInstruction.parts[0].text), 'the live session carries the same "sir" personality');
+  ok(/short|ek-do chhote|1 sentence/i.test(setup.systemInstruction.parts[0].text), 'the live session asks for short spoken lines');
+  b.dom.window.close();
+
+  /* 3. audio packets play, and an interruption silences her immediately */
+  b = await boot({ cfg: LIVE_CFG, seed: { jenni_live_on: '1' } });
+  b.$('btnVoice').click();
+  await wait(250);
+  b.live.ready();
+  await wait(120);
+  b.live.audio('AAAA');
+  await wait(80);
+  ok(/Live/.test(b.$('voiceState').textContent) || b.$('app').classList.contains('is-speaking'), 'live audio makes her the speaking side');
+  b.live.interrupt();
+  await wait(80);
+  ok(!b.$('app').classList.contains('is-speaking'), 'the user talking stops her mid-sentence');
+
+  /* 4. a drop is retried; if the socket keeps dying the turn-based loop takes
+        over — but one bad session no longer disables Live forever */
+  const drops = () => {
+    let n = 0;
+    // every retry creates a new socket, so keep dropping whatever is current
+    const timer = setInterval(() => {
+      if (b.live.socket && b.live.socket.readyState !== 3) { b.live.socket.drop('network-error'); n += 1; }
+      if (n > 6) clearInterval(timer);
+    }, 250);
+    return () => clearInterval(timer);
+  };
+  const stopDrops = drops();
+  await wait(2600);
+  stopDrops();
+  await wait(400);
+  ok(b.window.localStorage.getItem('jenni_live_on') === '1', 'one bad session does NOT turn Live off for good', 'fails=' + b.window.localStorage.getItem('jenni_live_fails'));
+  ok(b.toasts.some((t) => /normal voice mode/i.test(t)), 'the fallback is explained in plain words', b.toasts.join(' | ').slice(0, 110));
+  ok(b.toasts.some((t) => /agli baar phir Live/i.test(t)), 'and it says Live will be tried again');
+  ok(b.rec.starts >= 1, 'the turn-based mic takes over after the drop', String(b.rec.starts));
+  b.dom.window.close();
+
+  /* 4c. a healthy session clears the failure streak */
+  b = await boot({ cfg: LIVE_CFG, seed: { jenni_live_on: '1', jenni_live_fails: '2' } });
+  b.$('btnVoice').click();
+  await wait(250);
+  b.live.ready();
+  await wait(120);
+  b.live.audio('AAAA');
+  await wait(150);
+  ok(b.window.localStorage.getItem('jenni_live_fails') === null, 'real audio proves the setup works and clears the streak', String(b.window.localStorage.getItem('jenni_live_fails')));
+  b.dom.window.close();
+
+  /* 4d. the third failed session is a broken setup: now Live stays off */
+  b = await boot({ cfg: LIVE_CFG, seed: { jenni_live_on: '1', jenni_live_fails: '2' } });
+  b.$('btnVoice').click();
+  await wait(250);
+  const stop2 = drops();
+  await wait(2600);
+  stop2();
+  await wait(400);
+  ok(b.window.localStorage.getItem('jenni_live_on') === '0', 'a run of failed sessions turns Live off', String(b.window.localStorage.getItem('jenni_live_on')));
+  ok(b.toasts.some((t) => /baar-baar toot/i.test(t)), 'and says so plainly', b.toasts.slice(-2).join(' | ').slice(0, 120));
+  b.dom.window.close();
+
+  /* 5. no Gemini key → Live is not attempted at all */
+  b = await boot({ cfg: { apiKey: 'gsk_' + 'a'.repeat(30), baseUrl: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b', transcribe: '', provider: 'groq' }, seed: { jenni_live_on: '1' } });
+  b.$('btnVoice').click();
+  await wait(250);
+  ok(b.live.urls.length === 0, 'without a Gemini key Live stays off instead of failing');
+  ok(b.tts.spoken.length >= 1 && /haan sir/i.test(b.tts.spoken[0].text), 'the turn-based loop still greets instantly');
+  b.dom.window.close();
+
+  /* 6. greetings and "haan sir" are answered locally — zero model calls */
+  b = await boot({});
+  b.$('btnVoice').click();
+  await wait(120);
+  const callsBefore = b.calls.filter((c) => c.url.includes('chat/completions')).length;
+  b.rec.last.say('hello');
+  await wait(300);
+  const callsAfter = b.calls.filter((c) => c.url.includes('chat/completions')).length;
+  const lastSpoken = b.tts.spoken[b.tts.spoken.length - 1];
+  ok(callsAfter === callsBefore, 'a greeting is answered with no network round-trip', callsBefore + '→' + callsAfter);
+  ok(/haan sir/i.test(lastSpoken.text), 'the instant greeting is in "haan sir" style', lastSpoken.text);
+  b.rec.last.say('ruko');
+  await wait(400);
+  b.dom.window.close();
+
+  /* 7. the opening briefing is spoken, is in "sir" style, and is not a list */
+  const MORNING = Date.parse('2026-12-01T09:30:00+05:30');
+  b = await boot({ now: MORNING, seed: { jenni_notes_v1: JSON.stringify([{ text: 'SA1 moderation file check karna', cat: 'task', due: new Date(MORNING).toISOString().slice(0, 10), ts: MORNING }]) } });
+  await wait(400);
+  const brief = b.$$('.msg--jenni').map((n) => n.textContent).join(' ');
+  ok(/sir/i.test(brief), 'the opening briefing addresses the owner as sir', brief.slice(0, 90));
+  ok(/moderation/i.test(brief), 'it names the day\'s real task', brief.slice(0, 90));
+  ok(!/^\s*[-•*]/m.test(brief), 'it is written as speech, not as bullets');
+  ok(b.tts.spoken.some((t) => /moderation|kaam/i.test(t.text)), 'voice is on, so the briefing is actually spoken', b.tts.spoken.map((t) => t.text.slice(0, 30)).join(' | '));
+  b.dom.window.close();
+
+  /* 8. asking for it on purpose answers from local data, with no model call */
+  b = await boot({});
+  b.$('btnVoice').click();
+  await wait(150);
+  const beforeAsk = b.calls.filter((c) => c.url.includes('chat/completions')).length;
+  b.rec.last.say('briefing sunao');
+  await wait(400);
+  const afterAsk = b.calls.filter((c) => c.url.includes('chat/completions')).length;
+  ok(afterAsk === beforeAsk, 'a requested briefing costs zero model calls', beforeAsk + '→' + afterAsk);
+  ok(b.tts.spoken.some((t) => /Good (morning|afternoon|evening)|Namaste sir/i.test(t.text)), 'it is read aloud immediately', b.tts.spoken.slice(-1)[0] && b.tts.spoken.slice(-1)[0].text);
+  b.rec.last.say('ruko');
+  await wait(300);
+  b.dom.window.close();
+
+  /* 9. a remembered permission is listed, is revocable, and a tainted turn ignores it */
+  const gmailGrant = [{ key: 'gmail_draft:domain:bihar.gov.in', action: 'gmail_draft', scope: 'domain:bihar.gov.in', decision: 'always', uses: 0, made: Date.now(), last: Date.now(), expires: Date.now() + 86400000 }];
+  b = await boot({ seed: { jenni_grants_v1: JSON.stringify(gmailGrant) } });
+  b.window.document.querySelector('[data-tab="setup"]').click();
+  await wait(300);
+  const grantText = b.$('grantList').textContent;
+  ok(/bihar\.gov\.in/.test(grantText), 'a remembered grant is listed in plain words', grantText.replace(/\s+/g, ' ').slice(0, 80));
+  const revoke = Array.from(b.$('grantList').querySelectorAll('button')).find((x) => /Bhool/.test(x.textContent));
+  ok(Boolean(revoke), 'it has a one-tap revoke');
+  if (revoke) { revoke.click(); await wait(60); }
+  ok(JSON.parse(b.window.localStorage.getItem('jenni_grants_v1') || '[]').length === 0, 'revoking removes it for good');
+  ok(/Koi hamesha-wala permission nahi/.test(b.$('grantList').textContent), 'the empty state explains what it means');
+  b.dom.window.close();
+
+  /* 10. the service worker actually ships the new modules */
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  for (const file of ['approvals.js', 'toolselect.js', 'briefing.js']) {
+    ok(sw.includes("'./" + file + "'"), file + ' is precached (offline still works)');
+  }
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const order = ['voices.js', 'approvals.js', 'toolselect.js', 'briefing.js', 'app.js'].map((f) => html.indexOf('./' + f));
+  ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), 'scripts load before app.js, in dependency order');
 
   console.log('\n' + checks + ' checks, ' + (checks - failures) + ' passed' + (failures ? ', ' + failures + ' FAILED' : ''));
   process.exit(failures ? 1 : 0);

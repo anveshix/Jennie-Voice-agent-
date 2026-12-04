@@ -68,13 +68,22 @@
     } catch (e) { return ''; }
   };
 
-  function createToolbox({ handlers, approve, audit, autonomy, available, now }) {
+  /**
+   * @param {object} opts
+   * @param {Function} [opts.queue] when an action asks, hand it here instead of
+   *   blocking on a dialog: (call) → true if queued. Returns false to fall back
+   *   to asking now. Used when several proposals arrive at once, where a stack
+   *   of modal dialogs is not a decision.
+   */
+  function createToolbox({ handlers, approve, audit, autonomy, available, queue, now }) {
     const defs = DEFS.filter((d) => d.needs.every((n) => (available ? available(n) : true)));
     const byName = Object.fromEntries(defs.map((d) => [d.name, d]));
-    return {
+    let queuedCount = 0;
+    const box = {
+      queued: () => queuedCount,
       names: () => defs.map((d) => d.name),
       specs: () => defs.map((d) => ({ type: 'function', function: { name: d.name, description: d.description, parameters: d.parameters } })),
-      async execute(call, turn) {
+      async execute(call, turn, batched) {
         const name = call && call.function && call.function.name;
         const def = byName[name];
         const log = (decision, ok, args) => { if (audit) audit({ at: (now || Date.now)(), tool: name, args: redact(args), risk: def ? def.risk : '?', decision, ok }); };
@@ -87,6 +96,11 @@
         const mode = decide(def, turn, typeof autonomy === 'function' ? autonomy() : autonomy || 'smart');
         let decision = 'auto';
         if (mode === 'ask') {
+          if (batched && queue && queue({ name, def, args, tainted: Boolean(turn.tainted) })) {
+            queuedCount += 1;
+            log('queued', false, args);
+            return JSON.stringify({ queued: true, note: 'Waiting for the owner\'s approval in the Intezaar tab. Say so in one short line; do not claim it is done.' });
+          }
           const ok = await approve({ name, def, args, tainted: Boolean(turn.tainted) });
           decision = ok ? 'approved' : 'denied';
           if (!ok) { log(decision, false, args); return JSON.stringify({ error: 'The owner declined this action. Do not retry it; offer an alternative.' }); }
@@ -105,6 +119,18 @@
         }
       }
     };
+    // A view that queues instead of asking, for multi-call turns only.
+    /* A view for a multi-call turn that queues instead of asking. It is a real
+       object with its own `execute`; `batch: null` stops any recursion. */
+    box.batch = () => {
+      if (!queue) return box;
+      const view = Object.assign({}, box, {
+        batch: null,
+        execute: (call, turn) => box.execute(call, turn, true)
+      });
+      return view;
+    };
+    return box;
   }
 
   /**
@@ -117,16 +143,19 @@
     for (let step = 0; step < maxSteps; step += 1) {
       const msg = await chat(convo, toolbox.specs());
       const tcs = (msg && msg.tool_calls) || [];
-      if (!tcs.length) return { text: String((msg && msg.content) || '').trim(), steps: step, calls };
+      if (!tcs.length) return { text: String((msg && msg.content) || '').trim(), steps: step, calls, queued: toolbox.queued ? toolbox.queued() : 0 };
       convo.push({ role: 'assistant', content: msg.content || null, tool_calls: tcs });
+      /* One request, several confirmations needed: that is one decision, not
+         three. Ask the toolbox for a queue-mode view of this batch only. */
+      const batched = tcs.length > 1 && toolbox.batch ? toolbox.batch() : null;
       for (const tc of tcs) {
         if (calls >= maxCalls) { convo.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify({ error: 'Too many tool calls this turn.' }) }); continue; }
         calls += 1;
-        convo.push({ role: 'tool', tool_call_id: tc.id, content: await toolbox.execute(tc, turn) });
+        convo.push({ role: 'tool', tool_call_id: tc.id, content: await (batched || toolbox).execute(tc, turn) });
       }
     }
     const last = await chat(convo, null);
-    return { text: String((last && last.content) || '').trim(), steps: maxSteps, calls };
+    return { text: String((last && last.content) || '').trim(), steps: maxSteps, calls, queued: toolbox.queued ? toolbox.queued() : 0 };
   }
 
   /** Cheap router: only pay for tool-calling when the message plausibly needs it. */

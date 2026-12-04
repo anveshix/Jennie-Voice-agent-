@@ -39,9 +39,15 @@ work on top of that.
 ### Mobile-shaped shell
 
 The app is laid out like an installed Android/iOS app: a sticky app bar with a status dot
-and a Drive shortcut, a five-item bottom navigation (Chat · Voice · Drafts · Drive ·
-Setup), bottom sheets with a drag handle, and no double-tap zoom or text selection on
-controls. Safe-area insets are respected on notched phones.
+and a Drive shortcut, a seven-item bottom navigation (Chat · Voice · Office · Intezaar ·
+Drafts · Drive · Setup), bottom sheets with a drag handle, and no double-tap zoom or text
+selection on controls. Safe-area insets are respected on notched phones.
+
+**Intezaar** is the queued-approval tab: when one reply proposes two or three actions,
+they land here as one list with a count badge instead of three dialogs in a row. Only
+`gmail_draft`, `make_document`, `remember` and `add_task` can wait (24 hours, then they
+expire); anything proposed in a turn that read mail, calendar or GitHub, and anything that
+changes the outside world, is still confirmed on the spot.
 
 ### Drive is always one link away
 
@@ -238,10 +244,30 @@ level-headed friend** living on your phone.
 - **Fast by design** — answer first, 2–4 short sentences by default, capped tokens; voice mode caps tighter
   so speech begins sooner; TTS runs slightly quick and bright (rate 1.06, pitch 1.08).
 - **Voice-safe output** — no emoji, headings, tables or bullets unless asked, because replies get read aloud.
+- **Silence is graded, not ignored** (`docs/silence.js`) — a soft "Hmm." after 5 s, one plain "Sir, sun rahi hoon — boliye." after 12 s, and the mic closes with a spoken reason at 25 s instead of spinning forever. The ladder is held while a turn is running or she is talking, so a slow answer never gets a "sir?" spoken over it. Fillers ("hm", "haan", "जी", a cough) reset the timer but never reach the model.
 - **Honest** — admits being an AI when asked, keeps the personality either way.
 
 The persona is a prompt (`docs/app.js` → `PERSONA`, `server.js` → `SYSTEM_PROMPT`), not a fine-tuned model,
 so it travels with whichever provider you plug in.
+
+## Speed, respect and a real conversation (voice)
+
+- **Talk over her and she stops.** Setup → *Live voice* turns on Gemini 2.5 Flash native audio
+  (`docs/live.js`): one WebSocket carries the mic up and her voice down as 16 kHz/24 kHz PCM, so she hears
+  the user while she is still speaking and a spoken word cuts her off mid-sentence
+  (`START_OF_ACTIVITY_INTERRUPTS` + `interrupted` → the queued audio is dropped). Free tier of the Gemini
+  Developer API; it reuses the Gemini provider key, or takes its own key, which stays inside the PIN vault.
+  Live is opt-in — with it off, or with no Gemini key, the app keeps the turn-by-turn loop and says so once.
+- **No pointless waiting.** Greetings and acknowledgements ("hello", "haan", "theek hai", "thank you") are
+  answered locally in milliseconds with no model call (`docs/fast.js`), voice mode greets the moment it
+  opens, spoken replies are capped at 160 tokens / lower temperature, and the self-check and repair passes
+  are skipped for spoken turns (they cost a second round-trip). The app bar shows the real turn time
+  ("ready · 430 ms") — an honest number instead of a promise of microseconds.
+- **"Haan sir" respect.** The shared persona (`docs/persona.js`, also used by the server prompt) addresses the
+  owner as *sir*, stays humble and emotionally aware, and keeps answers to one or two short lines —
+  "haan sir, ready hoon. Aap kaam boliye, main kar dungi."
+- **Two-way loop, even without Live.** After every answer the mic reopens, a new spoken sentence interrupts a
+  turn that is still thinking, and "Chup" stops the stream itself.
 
 ## Documents and failure handling
 
@@ -323,6 +349,32 @@ in the browser (`docs/agent.js`, plain localStorage, no server):
 - **Small talk is not "fixed".** A greeting answered in one line stays one call — the reflect pass is
   skipped for it, so the extra round-trip only buys something on real questions.
 
+## Borrowed from OpenJarvis: permission memory, cheaper tools, a spoken briefing
+
+[OpenJarvis](https://github.com/open-jarvis/OpenJarvis) is Stanford's local-first personal-agent
+framework — 181k lines of Python, a CLI and a desktop shell. Jenni is the opposite shape: one
+static PWA on a phone, no server. So the **patterns** were ported, not the code. Full ledger,
+including what was deliberately left out, is in
+[`docs/OPENJARVIS-NOTES.md`](docs/OPENJARVIS-NOTES.md).
+
+- **Permission memory, scoped by the actual argument** (`docs/approvals.js`). One "always allow"
+  covers *one narrow thing* — a mail **domain**, an event **title** word — never "this tool
+  forever". So a grant for drafts to `bihar.gov.in` never silently covers a draft to a parent.
+  Anything read from mail/web/GitHub makes the turn **tainted**, and a tainted turn ignores every
+  grant. Grants expire (~4 months), stop applying after 200 uses, and are listed with a one-tap
+  **Bhool jao** in Setup.
+- **Send only the tools a turn needs** (`docs/toolselect.js`). All 15 schemas were ~1,400 tokens on
+  every tool-capable turn, on a free tier. Core tools always travel; others join on a keyword.
+  When nothing matches, or the ask is long, the selector sends **everything** — a missing tool is
+  far worse than a wasted token.
+- **A briefing written to be heard** (`docs/briefing.js`). The honourific lands 2–3 times per
+  briefing (greeting, middle, close) and never in every sentence — from OpenJarvis's own
+  `jarvis.md` persona note. Most urgent first, three items at most, no markdown, and a broken
+  calendar is skipped silently rather than narrated. All local: it works offline and costs nothing.
+- **Local-first voice backends** (`docs/voices.js` `chooseTts` / `chooseStt`). Preferred engine
+  first, then a free-first fallback list; an engine that failed once is **not retried** this
+  session, and a voice id is never carried to a different backend.
+
 ## Privacy and limits
 
 - Each chat request sends the user's message and recent turns from the current tab to the configured AI provider. The conversation stays in tab memory only; it is not written to the app's server or browser storage.
@@ -364,7 +416,7 @@ Skills (official letters, lesson plans, result diagnostics, planner, commerce tu
 ## NeverMind agents, skill packs, voice switch
 
 - **NeverMind bridge** (Setup → NeverMind), **same computer only**: paste `http://localhost:8317`. Requests for worksheets, quizzes, question papers, lesson plans, notices etc. (or `nevermind: …`) are delegated to its 9 agents / 21 verified skills; Jenni returns the summary and file links, and falls back to normal chat on error. "Memory sync" pulls NeverMind's active semantic/procedural memory into Jenni. NeverMind has no login, so it must not be exposed: Jenni refuses any non-localhost address, and NeverMind itself only answers cross-origin requests from a loopback client with an exact allowed origin (`NEVERMIND_CORS_ORIGINS`, default `https://anveshix.github.io`; `*` is ignored). From a phone, open NeverMind's own page instead of linking it to Jenni.
-- **Skill packs**: install any public repo's `SKILL.md` files (PpSkills-/skills.sh format, e.g. `anveshix/PpSkills-`); they load when a message matches their description. "Find skills" searches skills.sh.
+- **Skill packs**: install any public repo's `SKILL.md` files (PpSkills-/skills.sh, Hermes and Claude Code formats, e.g. `anveshix/PpSkills-`); they load when a message matches their description, or their `tags`. Frontmatter is parsed in two passes — `name`/`description` are strictly validated, everything else (`version`, `author`, `tags`, `required_capabilities`, vendor spellings like `title`/`summary`) is mapped to where the app uses it and unknown keys are preserved. A pack whose name contains a path (e.g. `../app.js`) is refused rather than cleaned into a different skill, and the install reports how many packs it skipped. "Find skills" searches skills.sh.
 - **Voice switch**: the speaker button in the app bar turns all voice (mic, hands-free loop, read-aloud) on/off; saved per device.
 
 ## Audit hardening (personal-agent gaps)

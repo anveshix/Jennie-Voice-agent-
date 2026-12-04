@@ -207,6 +207,11 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M4 12h16"/></svg>
       <span>Office</span>
     </button>
+    <button class="tab" type="button" data-tab="waiting">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+      <span>Intezaar</span>
+      <span class="tab__badge" id="waitCount" hidden>0</span>
+    </button>
     <button class="tab" type="button" data-tab="drafts">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h7L18 8v11a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 19V4.9a1.4 1.4 0 0 1 1.5-1.4Z"/><path d="M13 3.5V8h4.5"/></svg>
       <span>Drafts</span>
@@ -338,6 +343,23 @@
   </div>
 </section>
 
+<section class="sheet" id="sheet-waiting" aria-labelledby="waitingTitle" hidden>
+  <header class="sheet__head">
+    <h2 class="sheet__title" id="waitingTitle">Intezaar me</h2>
+    <button class="icon-btn" type="button" data-close aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+  </header>
+  <div class="sheet__body">
+    <p class="field-hint">Jenni ne ye kaam propose kiye hain. Ek baar dekh kar ek saath "haan" keh dijiye — har cheez ke liye alag popup nahi. Jo mail ya calendar se padha gaya ho, woh yahan kabhi nahi aata; woh turant pucha jaata hai.</p>
+    <div id="waitingList" class="stack stack--tight"></div>
+    <div class="row row--wrap" id="waitingAll" hidden>
+      <button class="btn btn--primary btn--small" type="button" id="btnWaitAllYes">Sab kar do</button>
+      <button class="btn btn--small" type="button" id="btnWaitAllNo">Sab chhod do</button>
+    </div>
+  </div>
+</section>
+
 <section class="sheet" id="sheet-setup" aria-labelledby="setupTitle" hidden>
   <header class="sheet__head">
     <h2 id="setupTitle">Setup</h2>
@@ -410,6 +432,18 @@
     <button class="btn" type="button" id="btnPackFind">Find skills</button>
     <p class="room-result" id="nmResult" role="status" aria-live="polite"></p>
 
+    <h3 class="sheet__sub">Live voice — phone call jaisa (fastest)</h3>
+    <p class="field-hint">Gemini 2.5 Flash native audio: ek hi live connection par aap bolte ho, Jenni sunti hai aur bolti hai — aap bolna shuru karo to wo turant ruk jaati hai. Free tier par chalta hai. Key PIN vault me encrypted rehti hai.</p>
+    <label class="row"><input type="checkbox" id="liveToggle"> <span>Live voice ON (default: turn-by-turn)</span></label>
+    <input class="field" id="liveKey" type="password" spellcheck="false" autocomplete="off" placeholder="Gemini API key (khali = provider ki Gemini key)">
+    <input class="field mono" id="liveModel" spellcheck="false" autocapitalize="off" placeholder="gemini-2.5-flash-native-audio-preview-12-2025">
+    <input class="field mono" id="liveVoice" spellcheck="false" autocapitalize="off" placeholder="Voice: Zephyr / Puck / Kore / Charon">
+    <div class="row row--wrap">
+      <button class="btn btn--primary btn--small" type="button" id="btnLiveSave">Save live voice</button>
+      <button class="btn btn--small" type="button" id="btnLiveTest">Live test</button>
+    </div>
+    <p class="room-result" id="liveResult" role="status" aria-live="polite"></p>
+
     <h3 class="sheet__sub">Awaaz engine (bolna / sunna)</h3>
     <p class="field-hint">Default: phone ki free awaaz. Chaho to ElevenLabs ya apna open-source voice server (OpenAI-compatible). Jo Jenni bolegi wo us service ko bheja jata hai; key PIN se encrypt rehti hai.</p>
     <label class="label" for="vTtsEngine">Bolna (TTS)</label>
@@ -450,6 +484,9 @@
     <label class="row"><input type="checkbox" id="bargeToggle"> <span>Beech me tok sakte ho (headphones best)</span></label>
     <p class="field-hint">Kya kiya: Jenni ke har tool-kaam ka record neeche. Mail <strong>bhejna</strong> uske bas me hai hi nahi.</p>
     <div id="actionLog" class="stack stack--tight"></div>
+    <h3 class="sheet__sub">Hamesha di gayi permission</h3>
+    <p class="field-hint">Ek baar "hamesha" bolne par sirf wahi cheez (jaise ek mail domain) yaad rehti hai — poora tool nahi. Kabhi bhi hata sakte hain.</p>
+    <div id="grantList" class="stack stack--tight"></div>
 
     <h3 class="sheet__sub">Jenni ki jaanch (self-test)</h3>
     <p class="field-hint">16 asli sawal, model ke jawab par nambar. Model ya prompt badalne ke baad chalao — behtar hui ya nahi, dikh jayega. (~16 requests)</p>
@@ -612,6 +649,9 @@
 <div class="toast-host" id="toastHost" aria-live="polite"></div>
 
 <script src="./net.js"></script>
+<script src="./fast.js"></script>
+<script src="./persona.js"></script>
+<script src="./live.js"></script>
 <script src="./security.js"></script>
 <script src="./docs.js"></script>
 <script src="./github.js"></script>
@@ -629,6 +669,11 @@
 <script src="./evals.js"></script>
 <script src="./audio.js"></script>
 <script src="./voices.js"></script>
+<script src="./approvals.js"></script>
+<script src="./pending.js"></script>
+<script src="./silence.js"></script>
+<script src="./toolselect.js"></script>
+<script src="./briefing.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

@@ -32,7 +32,7 @@
   const SKILLS = [
     {
       id: 'official-letter', name: 'Official letter / application',
-      re: /\b(letter|application|patra|prarthna|avedan|notice|circular|certificate|noc|leave|chhutti|chutti|notesheet|note sheet|mail|email|roster|routine|timetable|time table)\b|पत्र|आवेदन|अवकाश|छुट्टी|सूचना|प्रमाण/i,
+      re: /\b(letter|application|patra|prarthna|avedan|notice|circular|certificate|noc|leave|chhutti|chutti|notesheet|note sheet|mail|email|roster|routine|timetable|time table)\b|पत्र|आवेदन|अवकाश|छुट्टी|सूचना|नोटिस|अधिसूचना|परिपत्र|प्रमाण|रोस्टर|ड्यूटी|रूटीन|समय\s*सारणी|टाइम\s*टेबल|मेल|ईमेल|नोटशीट/i,
       prompt: 'Draft the full letter at once: sender/office block, date, To, Subject, salutation, body, closing, signature line. Formal Hindi (Devanagari) unless asked for English; bilingual if the recipient is CBSE/officials. Use UDISE ' + OWNER.udise + ' in school letterheads. Put unknowns in [brackets], never ask mid-way. Formats: Notice = letterhead, Ref No, date, NOTICE, subject, numbered points, issuer. Circular adds reference + compliance line. Note-sheet = File No, Subject, 1 Background, 2 Rules/Reference, 3 Proposal, 4 Financial implication, 5 Submitted for approval, put-up/recommended/approved blocks. E-mail = To/Subject, salutation, short paragraphs, closing. For duty rosters/class routines say the Office tab builds a conflict-free table, or produce a markdown table. File folder: 02_Official_Letters_&_CBSE_Compliance.'
     },
     {
@@ -80,7 +80,7 @@
   ].join(' ');
 
   /* ── memory (immutable helpers; caller persists the returned array) ───── */
-  const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').replace(/[^\p{L}\p{N} ]/gu, '').trim();
+  const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').replace(/[^\p{L}\p{N}\p{M} ]/gu, '').trim();
   // strips [[ ]] so imported/untrusted text can never smuggle memory commands
   const clip = (s) => String(s || '').replace(/\[\[|\]\]/g, ' ').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
   /* S5 zero-trust: credentials and personal identifiers are never stored. */
@@ -100,6 +100,18 @@
   /* ── dates (IST) ──────────────────────────────────────────────────────── */
   const DAYS = { sunday: 0, ravivar: 0, sun: 0, monday: 1, somvar: 1, mon: 1, tuesday: 2, mangalvar: 2, tue: 2, wednesday: 3, budhvar: 3, wed: 3, thursday: 4, guruvar: 4, veervar: 4, thu: 4, friday: 5, shukravar: 5, fri: 5, saturday: 6, shanivar: 6, sat: 6 };
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+  /* The owner writes and speaks dates in Hindi. "1 दिसंबर" and "दो दिन बाद"
+     are the same dates as "1 dec" and "in 2 days" — they just had no parser. */
+  const DEV_DAYS = { 'रविवार': 0, 'सोमवार': 1, 'मंगलवार': 2, 'बुधवार': 3, 'गुरुवार': 4, 'शुक्रवार': 5, 'शनिवार': 6 };
+  // both common spellings of each month → 0-based month index
+  const DEV_MONTHS = {
+    'जनवरी': 0, 'फरवरी': 1, 'मार्च': 2, 'अप्रैल': 3, 'मई': 4, 'जून': 5, 'जुलाई': 6,
+    'अगस्त': 7, 'सितंबर': 8, 'सितम्बर': 8, 'अक्टूबर': 9, 'अक्तूबर': 9,
+    'नवंबर': 10, 'नवम्बर': 10, 'दिसंबर': 11, 'दिसम्बर': 11
+  };
+  const DEV_MONTH_RE = Object.keys(DEV_MONTHS).join('|');
+  const DEV_NUM = { 'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पांच': 5, 'पाँच': 5, 'छह': 6, 'सात': 7, 'आठ': 8, 'नौ': 9, 'दस': 10 };
   function istDay(now) {
     const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: OWNER.tz }).format(new Date(now || Date.now())).split('-').map(Number);
     return Date.UTC(y, m - 1, d);
@@ -117,17 +129,41 @@
     if (/\b(kal|tomorrow)\b|कल/.test(t)) return iso(today + DAY);
     if (/\b(aaj|today|tonight)\b|आज/.test(t)) return iso(today);
     if ((m = t.match(/\bin (\d{1,3}) (?:days?|din)\b|\b(\d{1,3}) din (?:me|mein)\b/))) return iso(today + Number(m[1] || m[2]) * DAY);
+    // "दो दिन बाद", "3 दिन में", "पांच दिन बाद"
+    if ((m = t.match(/(\d{1,3}|एक|दो|तीन|चार|पांच|पाँच|छह|सात|आठ|नौ|दस)\s*दिन(?:ों)?\s*(?:बाद|में|मे)/))) {
+      const n = Number(m[1]) || DEV_NUM[m[1]] || 0;
+      if (n) return iso(today + n * DAY);
+    }
+    // "अगले हफ्ते" / "हफ्ते बाद"
+    if (/अगले\s*हफ्ते|हफ्ते\s*बाद|अगले\s*सप्ताह|सप्ताह\s*बाद/.test(t)) return iso(today + 7 * DAY);
+    // "1 दिसंबर" / "दिसंबर 5" — the month name in Devanagari
+    if ((m = t.match(new RegExp('(\\d{1,2})\\s*(?:तारीख)?\\s*(' + DEV_MONTH_RE + ')')))) {
+      const mo = DEV_MONTHS[m[2]];
+      const dnum = Number(m[1]);
+      const ms = Date.UTC(yr, mo, dnum);
+      // "31 नवंबर" is not a date: without this it silently becomes 1 December
+      if (dnum < 1 || dnum > 31 || new Date(ms).getUTCDate() !== dnum) return '';
+      return iso(today - ms > 90 * DAY ? Date.UTC(yr + 1, mo, dnum) : ms);
+    }
     if ((m = t.match(/\b(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?\b/))) {
       let y = m[3] ? Number(m[3]) : yr; if (y < 100) y += 2000;
       const ms = Date.UTC(y, Number(m[2]) - 1, Number(m[1]));
-      if (Number(m[2]) >= 1 && Number(m[2]) <= 12 && Number(m[1]) >= 1 && Number(m[1]) <= 31) return iso(!m[3] && today - ms > 90 * DAY ? Date.UTC(y + 1, Number(m[2]) - 1, Number(m[1])) : ms);   // recent past stays past (overdue)
+      const valid = Number(m[2]) >= 1 && Number(m[2]) <= 12 && Number(m[1]) >= 1 && new Date(ms).getUTCDate() === Number(m[1]);
+      if (valid) return iso(!m[3] && today - ms > 90 * DAY ? Date.UTC(y + 1, Number(m[2]) - 1, Number(m[1])) : ms);   // recent past stays past (overdue)
     }
     if ((m = t.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/))) {
-      const ms = Date.UTC(yr, MONTHS.indexOf(m[2]), Number(m[1]));
-      return iso(today - ms > 90 * DAY ? Date.UTC(yr + 1, MONTHS.indexOf(m[2]), Number(m[1])) : ms);
+      const dnum = Number(m[1]);
+      const ms = Date.UTC(yr, MONTHS.indexOf(m[2]), dnum);
+      if (dnum < 1 || dnum > 31 || new Date(ms).getUTCDate() !== dnum) return '';
+      return iso(today - ms > 90 * DAY ? Date.UTC(yr + 1, MONTHS.indexOf(m[2]), dnum) : ms);
     }
     if ((m = t.match(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday|ravivar|somvar|mangalvar|budhvar|guruvar|veervar|shukravar|shanivar)\b/))) {
       const diff = ((DAYS[m[1]] - new Date(today).getUTCDay() + 6) % 7) + 1;   // next occurrence, never "today"
+      return iso(today + diff * DAY);
+    }
+    // सोमवार … — same rule, no word boundary (Devanagari has none)
+    if ((m = t.match(/(रविवार|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार)/))) {
+      const diff = ((DEV_DAYS[m[1]] - new Date(today).getUTCDay() + 6) % 7) + 1;
       return iso(today + diff * DAY);
     }
     return '';
@@ -218,7 +254,7 @@
     return `${parts} IST (${part})`;
   }
 
-  const tokens = (s) => new Set((String(s || '').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []));
+  const tokens = (s) => new Set((String(s || '').toLowerCase().match(/[\p{L}\p{M}\p{N}]{2,}/gu) || []));
 
   /** Tasks always; other notes ranked by overlap with the message, then recency. */
   function rankMemories(list, text, limit) {

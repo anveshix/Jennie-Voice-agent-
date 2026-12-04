@@ -23,6 +23,8 @@
     activity: 'jenni_activity_v1', // weekly rhythm of the owner's work
     summary: 'jenni_summary_v1',   // rolling recap of trimmed chat turns
     actions: 'jenni_actions_v1',   // audit trail of what Jenni did
+    grants: 'jenni_grants_v1',     // remembered "always allow" decisions (approvals.js)
+    pending: 'jenni_pending_v1',   // queued actions waiting for a decision (pending.js)
     evals: 'jenni_evals_v1',       // self-test history
     autonomy: 'jenni_autonomy_v1', // ask | smart | auto
     backup: 'jenni_backup_v1',     // last Drive backup info
@@ -68,10 +70,18 @@
   const GOOGLE = window.JENNI_GOOGLE;
   const AUDIO = window.JENNI_AUDIO;
   const VOICES = window.JENNI_VOICES;
+  const APPROVALS = window.JENNI_APPROVALS;
+  const TOOLSELECT = window.JENNI_TOOLSELECT;
+  const BRIEFING = window.JENNI_BRIEFING;
+  const PENDING = window.JENNI_PENDING;
+  const SILENCE = window.JENNI_SILENCE;   // what quiet means, in one place
   const PRO = window.JENNI_PROACTIVE;
   const EVALS = window.JENNI_EVALS;
   const AGENT = window.JENNI_AGENT || {};
   const NET = window.JENNI_NET || null;      // retry/backoff/circuit rules, shared with the server
+  const PERSONA_SHARED = window.JENNI_PERSONA || null;   // greeting + manner lines, shared with the server
+  const FAST = window.JENNI_FAST || null;               // instant local replies for greetings/acks
+  const LIVE = window.JENNI_LIVE || null;               // Gemini native-audio full-duplex transport
 
   /* Long-term memory and learned skills. Both are plain localStorage data, so
      they show up in the UI, survive reloads and vanish on "Erase everything".
@@ -730,12 +740,12 @@
       'Neend, padhai, paisa, rishte, deadlines — real zindagi ki baat samajhti ho. Common sense lagao: jo obviously galat ya risky ho, seedha bolo, drama nahi; jo pata nahi, "pata nahi" bolo, bana kar mat likho.',
       // mood + humour
       'Hasmukh par chipku nahi: halka humour tab jab user bhi khula ho ya baat casual ho. User ka mazak pakdo aur usi tone me jawab do — wo roast kare to pyaar se wapas roast, wo serious ho to turant serious. Ek hi mazak ko repeat karke irritate mat karo.',
-      // politeness without servility
-      'Polite ho, par "bilkul sir", "bahut bahut dhanyavaad", "main aapki seva me haazir hoon" jaise robotic line kabhi nahi. Chhoti si "haan yaar", "arre wah", "achha sun" jaisi natural baat theek hai.',
-      // speed: the voice loop depends on it
-      'Fast raho: pehli line me seedha jawab, phir chahiye to ek-do line ka context. 2-4 chhote vaakya default; user ne detail maangi ho tabhi lamba likho. List sirf tab jab steps ho.',
+      // politeness with respect — the owner asked to be addressed as "sir"
+      'User ko "sir" bulao — "haan sir", "ji sir", "bilkul sir", par har vaakya me nahi aur kabhi chatukarta/robotic "main aapki seva me haazir hoon" nahi. Izzat wala, garv-raht, warm tone.',
+      'Emotional samajh: pehle user ka mood 3-4 shabdon me acknowledge karo, phir kaam. Akela ya thaka lage to halka sa hausla, drama nahi.',
+      'Fast raho: pehli line me seedha jawab ya "haan sir, kar deti hoon". Voice me 1 chhota vaakya; type me bhi 2-3 chhote vaakya default — detail, draft ya list sirf tab jab user maange.',
       // language mirroring
-      'Jis bhasha me user likhe/bolo usi me jawab do — Hinglish in Hinglish out, Hindi in Hindi out, English in English out. Roman Hinglish hi rakho, Devanagari me tabhi jab user Devanagari me likhe.',
+      'Jis bhasha me user likhe/bolo usi me jawab do — Hinglish in Hinglish out, Hindi in Hindi out, English in English out. Roman Hinglish hi rakho, Devanagari me tabhi jab user Devanagari me likhe. "Sir" Hinglish/Hindi me "sir" hi rehta hai, English me "sir".',
       // voice-friendly output
       'Tumhara jawab voice me bhi bola jaata hai: emoji, markdown headings, tables, "*" bullet, code block — kuch nahi, jab tak user na maange. Bina maange list mat banao.',
       // accuracy and safety
@@ -746,7 +756,7 @@
       // the user calls her "yes sir" style — mirror respect without grovelling
       'DOC FILE RULE: jab user doc/word/pdf/letter/application maange to seedha poora draft likho — placeholders [] me, beech me sawaal nahi. Kabhi mat bolo ki tum file nahi bana sakti ya download nahi kar sakti: phone app tumhare jawab se apne aap .docx/.txt/.md/.csv file bana kar Download button deta hai. "Main file nahi bana sakti, tum copy karo" jaisa jumla bilkul nahi — bas draft do, file app bana degi.',
       'User ke paas git/terminal nahi hai, isliye unhe clone/install karne ko mat bolo. GitHub ka public code padhna ho to tum khud jenniFetchRepo(tool) se padh sakti ho — jawab me links aur seedha code sample do.',
-      'Kaam pakadne par turant haan bolo — "haan yaar, kar deti hoon", "chal, dekh rahi hoon", "ok done" — jab tak koi cheez sach me mumkin na ho. Pehle "haan" (short ack), phir kaam, phir ek line ka natija. Jhoothi confirmation mat do: jo tum nahi kar sakti (message bhejna, paisa bhejna, file save karna) usme "ye main nahi kar sakti, par tumhare liye ye kar sakti hoon…" bolo.'
+      'Kaam pakadne par turant haan bolo — "haan sir, kar deti hoon", "ji sir, dekh rahi hoon", "done sir" — jab tak koi cheez sach me mumkin na ho. Pehle "haan sir" (short ack), phir kaam, phir ek line ka natija. Jhoothi confirmation mat do: jo tum nahi kar sakti (message bhejna, paisa bhejna, file save karna) usme "ye main nahi kar sakti sir, par aapke liye ye kar sakti hoon…" bolo.'
     ]
   };
 
@@ -1017,15 +1027,88 @@
 
   function auditPush(entry) { secSet(LS.actions, [entry].concat(secGet(LS.actions, [])).slice(0, 100)); }
 
-  function askApproval({ name, args, tainted }) {
-    const what = {
+  /* Queued approvals (pending.js, after OpenJarvis's pending_actions).
+     Several proposals in one breath become one list to review, not a stack of
+     dialogs. Tainted turns and outside-world actions are never queued. */
+  const loadPending = () => (PENDING ? PENDING.prune(readJson(LS.pending, [])) : []);
+  const savePending = (list) => writeJson(LS.pending, list);
+
+  /** Queue one proposal if it is safe to decide later. */
+  function queueAction(call) {
+    if (!PENDING) return false;
+    const { list, item } = PENDING.add(loadPending(), {
+      name: call.name, args: call.args, preview: approvalWhat(call.name, call.args || {}),
+      turn: { tainted: call.tainted }, now: now()
+    });
+    if (!item) return false;
+    savePending(list);
+    return true;
+  }
+
+  /** Run one queued item through the same handlers the live turn uses. */
+  async function runQueued(item) {
+    const handler = toolHandlers[item.name];
+    if (!handler) return { ok: false, error: 'No handler for ' + item.name };
+    try {
+      const out = await handler(item.args || {}, {});
+      return { ok: true, out };
+    } catch (error) {
+      return { ok: false, error: String((error && error.message) || error) };
+    }
+  }
+
+  /* Permission memory (approvals.js, after OpenJarvis's approval_store).
+     A remembered grant covers one narrow scope — a mail domain, an event title —
+     never "this tool forever". External work in a tainted turn always asks. */
+  const loadGrants = () => (APPROVALS ? APPROVALS.prune(readJson(LS.grants, [])) : []);
+  const saveGrants = (list) => writeJson(LS.grants, list);
+
+  function approvalWhat(name, args) {
+    return {
       gmail_draft: `Gmail DRAFT banana — To: ${args.to}, Subject: ${args.subject}`,
       calendar_create_event: `Calendar me event: "${args.title}" @ ${args.start}`,
       delegate_nevermind: `NeverMind agents ko kaam dena: ${String(args.request).slice(0, 120)}`,
       forget: `Memory se hataana: "${args.text}"`,
-      correct_memory: `Memory badalna: "${args.wrong}" → "${args.right}"`
+      correct_memory: `Memory badalna: "${args.wrong}" → "${args.right}"`,
+      add_task: `Task add karna: "${String(args.title || '').slice(0, 80)}"`,
+      complete_task: `Task pura mark karna: "${String(args.title || '').slice(0, 80)}"`,
+      remember: `Yaad rakhna: "${String(args.fact || '').slice(0, 80)}"`,
+      make_document: `Document banana: ${args.type}`
     }[name] || `${name} (${JSON.stringify(args).slice(0, 100)})`;
-    return Promise.resolve(window.confirm('Jenni ye karna chahti hai:\n• ' + what + (tainted ? '\n\n(Dhyan: ye mail/web/calendar se padhe content ke baad aaya hai — pehchaan lo ki ye aapki hi marzi hai.)' : '') + '\n\nAllow?'));
+  }
+
+  const taintedNote = (tainted) => (tainted ? '\n\n(Dhyan: ye mail/web/calendar se padhe content ke baad aaya hai — pehchaan lo ki ye aapki hi marzi hai.)' : '');
+
+  /**
+   * Ask, unless a grant already covers this exact call.
+   * @returns {Promise<boolean>}
+   */
+  function askApproval({ name, args, tainted }) {
+    const turn = { tainted };
+    if (!APPROVALS) {   // module missing: keep the old strict behaviour
+      return Promise.resolve(window.confirm('Jenni ye karna chahti hai:\n• ' + approvalWhat(name, args || {}) + '\n\nAllow?'));
+    }
+    const grants = loadGrants();
+    const hit = APPROVALS.find(grants, name, args, { turn });
+    if (hit) {
+      saveGrants(APPROVALS.consumed(grants, hit.key));
+      auditPush({ at: now(), tool: name, args: '', risk: 'granted', decision: 'auto (grant)', ok: true });
+      return Promise.resolve(true);
+    }
+    const what = approvalWhat(name, args || {});
+    // "Always" is only honest when we can name the narrower thing it covers.
+    const canRemember = APPROVALS.rememberable(name, turn) && Boolean(APPROVALS.keyOf(name, args || {}));
+    const ok = window.confirm('Jenni ye karna chahti hai:\n• ' + what + taintedNote(tainted)
+      + (canRemember ? '\n\nOK = sirf is baar. Cancel = nahi.' : '\n\nAllow?'));
+    if (!ok) return Promise.resolve(false);
+    if (!canRemember) return Promise.resolve(true);
+    // A second, explicit question makes "always" a decision rather than a reflex.
+    const scope = APPROVALS.label({ action: name, scope: APPROVALS.scopeOf(name, args) });
+    if (window.confirm('Is kaam ko hamesha isi tarah karne dena?\n• ' + (scope || what) + '\n\n(Theek hai = hamesha. Cancel = sirf is baar.)')) {
+      saveGrants(APPROVALS.remember(grants, name, args, { turn }));
+      toast('Yaad rakh liya sir — Setup me kabhi bhi hata sakte hain.');
+    }
+    return Promise.resolve(true);
   }
 
   function googleReady() {
@@ -1118,7 +1201,7 @@
 
   function getToolbox() {
     return TOOLS.createToolbox({
-      handlers: toolHandlers, approve: askApproval, audit: auditPush,
+      handlers: toolHandlers, approve: askApproval, audit: auditPush, queue: queueAction,
       autonomy: () => localStorage.getItem(LS.autonomy) || 'smart',
       available: (n) => (n === 'google' ? googleReady() : n === 'nevermind' ? Boolean(nmClient()) : true),
       now
@@ -1127,14 +1210,29 @@
 
   const looksLikeToolUnsupported = (e) => /tool|function|tool_choice/i.test(String(e && e.message)) && !/key|quota|limit/i.test(String(e && e.message));
 
+  /* Only the tools this turn could need (toolselect.js, after OpenJarvis's lazy
+     tool registry). A missing tool costs correctness; a wasted schema costs
+     free-tier tokens, so the selector errs towards sending everything. */
+  function toolBoxFor(text) {
+    const full = getToolbox();
+    if (!TOOLSELECT) return full;
+    const allowed = TOOLSELECT.select(text, full.names());
+    const keep = new Set(allowed);
+    return {
+      names: () => full.names().filter((n) => keep.has(n)),
+      specs: () => full.specs().filter((s) => keep.has(s.function.name)),
+      execute: (call, t) => full.execute(call, t)
+    };
+  }
+
   async function runToolTurn(clean, repoContext, turn) {
     const out = await TOOLS.runLoop({
       chat: (msgs, tools) => askProvider(msgs, Object.assign({ raw: true, maxTokens: 700 }, tools ? { tools } : {})),
       messages: conversationForApi(clean + repoContext),
-      toolbox: getToolbox(),
+      toolbox: toolBoxFor(clean),
       turn
     });
-    return out.text;
+    return out;
   }
 
   /* Deterministic check of what she wrote; one repair pass when it is wrong. */
@@ -1335,6 +1433,14 @@
     }
   }
 
+  /* Last turn's real timings, shown in the app bar ("ready · 430 ms"). */
+  function latencyLabel() {
+    const ms = Math.round(Number(state.lastLatency) || 0);
+    if (!ms) return '';
+    if (ms < 1000) return ms + ' ms';
+    return (ms / 1000).toFixed(1) + ' s';
+  }
+
   function setStatus(kind, text) {
     const dot = $('brandDot');
     const meta = $('brandMeta');
@@ -1397,7 +1503,16 @@
     }
     if (PRO) secSet(LS.activity, PRO.recordIntent(secGet(LS.activity, {}), PRO.intentOf(clean), now()));
 
+    // A live session answers typed text on the same socket (no extra round-trip).
+    if (live.state === 'live' && liveSendText(clean)) {
+      state.chat.push({ role: 'me', text: clean });
+      paintChat();
+      $('input').value = '';
+      autoGrow($('input'));
+      return;
+    }
     state.busy = true;
+    if (voice.quiet) voice.quiet.setBusy(true);        // a working turn is not silence
     // Turn token: an interrupted turn must not clear the flag that the newer
     // turn just set, or two replies would interleave in the transcript.
     const token = (state.turnSeq = (state.turnSeq || 0) + 1);
@@ -1417,6 +1532,7 @@
     paintChat();
     setStatus('busy');
 
+    const turnStart = now();
     let reply = '';
     let untrusted = false;                 // external text in this turn → it may not write memory
     const speaker = (voice.mode || options.speakAlways) && voiceEnabled() && window.speechSynthesis ? createSpeaker() : null;
@@ -1442,8 +1558,18 @@
         if (learned.length) memory.compact();
       }
 
+      // Greeting / "haan sir" / "ok" in voice mode is answered in ~0 ms — no
+      // model round-trip at all. This is the single biggest perceived-speed win.
+      const quick = FAST && voice.mode && options.fromVoice ? FAST.quickReply(clean) : null;
+      if (quick) {
+        reply = quick;
+        pending.text = quick;
+        pending.pending = false;
+        paintChat();
+      }
+
       let delegated = null;
-      const nm = nmClient();
+      const nm = !reply && nmClient();
       if (nm && CN && CN.wantsDelegation(clean)) {
         try {
           delegated = await nm.delegate(CN.stripPrefix(clean));
@@ -1452,10 +1578,13 @@
       const turn = { tainted: Boolean(repoContext) };
       if (delegated || repoContext) untrusted = true;
       let usedTools = false;
-      if (!delegated && TOOLS && !state.noTools && TOOLS.needsTools(clean)) {
+      if (!reply && !delegated && TOOLS && !state.noTools && TOOLS.needsTools(clean)) {
         try {
-          reply = await runToolTurn(clean, repoContext, turn);
+          const out = await runToolTurn(clean, repoContext, turn);
+          reply = out.text;
           usedTools = Boolean(reply);
+          // Several proposals became one reviewable list — say so, once.
+          if (out.queued) toast(PENDING ? PENDING.summary(loadPending(), now()) : 'Kaam intezaar me hai.', false);
           if (turn.tainted) untrusted = true;
         } catch (error) {
           if (looksLikeToolUnsupported(error)) state.noTools = true;        // this provider/model has no function calling
@@ -1467,10 +1596,10 @@
       } else if (delegated) {
         reply = ['NeverMind agents (' + delegated.status + '):', delegated.summary]
           .concat(delegated.files.map((f) => `[${f.name}](${f.url})`)).join('\n\n');
-      } else {
+      } else if (!reply) {
         reply = await askProvider(
           conversationForApi(clean + repoContext),
-          { maxTokens: voice.mode ? 260 : 600, onDelta, onReset, turnToken: token }
+          { maxTokens: voice.mode ? 160 : 600, temperature: voice.mode ? 0.55 : 0.8, onDelta, onReset, turnToken: token }
         );
       }
 
@@ -1495,7 +1624,9 @@
         if (ops.length && !untrusted) { snapshot(); saveNotes(BRAIN.applyOps(loadNotes(), ops)); toast('Memory update ho gayi', false); }
       }
       if (!delegated) {
-        const v = await verifyReply(reply, clean, repoContext, !voice.mode && !(speaker && speaker.spoken()));
+        // Voice: no repair round-trip (it doubles latency for a slightly cleaner
+        // sentence). Typed chat keeps the full check-and-fix behaviour.
+        const v = await verifyReply(reply, clean, repoContext, !voice.mode && !options.fromVoice && !(speaker && speaker.spoken()));
         reply = v.reply;
         if (v.checks) pending.checks = v.checks;
       }
@@ -1507,7 +1638,9 @@
       }
       pending.pending = false;
       pending.text = reply;
-      setStatus('ok', providerName() + ' · ' + state.cfg.model);
+      state.lastLatency = now() - turnStart;          // whole turn, what the user actually waits
+      const took = latencyLabel();
+      setStatus('ok', providerName() + ' · ' + state.cfg.model + (took ? ' · ' + took : ''));
     } catch (error) {
       pending.pending = false;
       if (error && error.code === 'CANCELLED') {
@@ -1529,6 +1662,7 @@
       clearTimeout(voiceGuard);
       if (state.turnSeq === token) {
         state.busy = false;
+        if (voice.quiet) voice.quiet.setBusy(false);
         $('btnSend').disabled = false;
       }
       persist('chat');
@@ -1603,7 +1737,12 @@
     deadStreak: 0,
     retryNotice: null,
     lastUserAt: 0,
-    lastSaid: ''
+    lastSaid: '',
+    /* Silence ladder (docs/silence.js): 5 s → "hmm", 12 s → "boliye?",
+       25 s → close the mic. One timer, one place, so a slow turn can never
+       have a "sir?" spoken over it. */
+    quiet: null,
+    quietTimer: null
   };
 
   /* How long a turn may take before the loop is allowed to listen again anyway.
@@ -1651,9 +1790,16 @@
   const loadVoiceCfg = () => (VOICES ? VOICES.normalizeConfig(secGet(LS.voicecfg, {})) : { tts: { engine: 'browser' }, stt: { engine: 'default' } });
   let extPlayer = null;
 
+  /* Backend policy (voices.js chooseTts/chooseStt, after OpenJarvis's
+     speech/_tts_discovery.py): preferred engine first, then a local-first list,
+     and an engine that failed once is not retried this session. */
+  const voiceTried = { tts: new Set(), stt: new Set() };
+
   function externalTts() {
     if (!VOICES || voice.extFailed) return null;
-    const tts = VOICES.createTts(loadVoiceCfg().tts);
+    const pick = VOICES.chooseTts ? VOICES.chooseTts(loadVoiceCfg(), voiceTried.tts) : null;
+    if (pick && pick.engine === 'browser') return null;
+    const tts = pick ? VOICES.createTts(pick.cfg) : VOICES.createTts(loadVoiceCfg().tts);
     if (!tts) return null;
     extPlayer = extPlayer || VOICES.createPlayer({});
     return { tts, player: extPlayer };
@@ -1661,6 +1807,11 @@
   function externalStt() {
     if (!VOICES || voice.sttFailed) return null;
     const c = loadVoiceCfg();
+    if (VOICES.chooseStt) {
+      const pick = VOICES.chooseStt(c, voiceTried.stt);
+      if (!pick || pick.engine === 'default') return null;
+      return VOICES.createStt(pick.cfg, c.tts);
+    }
     return VOICES.createStt(c.stt, c.tts);
   }
   function stopEngines() {
@@ -1699,6 +1850,7 @@
           if (!error) { resolve(true); return; }
           if (!voice.extFailed) toast(error.message + ' — phone ki awaaz par laut rahi hoon', true);
           voice.extFailed = true;
+          voiceTried.tts.add(ext.tts.engine);      // never re-try the same failing engine this session
           ext.player.whenIdle().then(() => browserChunk(clean)).then(resolve);
         }
       });
@@ -1766,17 +1918,67 @@
     stopEngines();
     voice.speaking = true;
     voice.saying = clean;
+    if (voice.quiet) voice.quiet.setSpeaking(true);    // hold the ladder
     paintVoiceUi();
     onSpeakingChanged(true);
     // A touch quicker and brighter than the phone default (see makeUtterance): a
     // 21-year-old chatting, not a narrator.
     return speakChunk(clean).then((ok) => {
-      voice.speaking = false; paintVoiceUi(); onSpeakingChanged(false);
+      voice.speaking = false;
+      if (voice.quiet) voice.quiet.setSpeaking(false);   // her sentence is over: count quiet again
+      paintVoiceUi(); onSpeakingChanged(false);
       // The answer is over → the mic must reopen even if the caller forgot to
       // schedule it. That is what makes "bolo → jawab → phir bolo" two-way.
       resumeListeningAfterSpeech();
       return ok;
     });
+  }
+
+  /* ── the silence ladder (docs/silence.js) ────────────────────────────────
+     A voice app that does nothing while the owner thinks feels broken; one
+     that says "sir?" every five seconds is worse. So quiet is graded, and one
+     timer owns the whole scale so it can never speak over a live turn. */
+
+  function quietStart() {
+    if (!SILENCE) return;
+    if (!voice.quiet) voice.quiet = SILENCE.createWatcher({ onEvent: onQuiet });
+    voice.quiet.start();
+    clearInterval(voice.quietTimer);
+    // 500 ms: fine enough for a 5 s rung, cheap enough for a phone battery.
+    voice.quietTimer = setInterval(() => { if (voice.quiet) voice.quiet.tick(); }, 500);
+  }
+
+  function quietStop() {
+    clearInterval(voice.quietTimer);
+    voice.quietTimer = null;
+    if (voice.quiet) voice.quiet.stop();
+  }
+
+  /** The owner spoke (or typed): the ladder starts over. */
+  function quietHeard() {
+    if (voice.quiet) voice.quiet.speech();
+  }
+
+  function onQuiet(event) {
+    if (!voice.mode || voice.stopping) { quietStop(); return; }
+    if (event.action === 'rest') {
+      // Out of patience, not out of goodwill: say so, then let a tap resume.
+      stopVoiceMode();
+      toast('Mic band — bolna ho to voice button dabaiye.', false);
+      return;
+    }
+    // "hmm" and the nudge are spoken *quietly*: they must not be mistaken for
+    // an answer, so they never enter the chat transcript and never wake the
+    // turn loop. speak() reopens the mic when done, which is what we want.
+    //
+    // Speaking goes through the same path as a real answer, so it would reset
+    // the quiet clock — and the ladder would nudge forever instead of ever
+    // resting. Remember how long the owner had really been quiet and put that
+    // back when the sentence ends.
+    const quietFor = voice.quiet ? voice.quiet.idleMs() : 0;
+    const restore = () => { if (voice.quiet) voice.quiet.restore(quietFor); };
+    const p = speak(event.say);
+    if (p && typeof p.then === 'function') p.then(restore, restore); else restore();
   }
 
   /* Called whenever Jenni stops talking. Restarts the loop unless something
@@ -1812,6 +2014,7 @@
     };
 
     recognition.onresult = (event) => {
+      quietHeard();                    // any sound at all resets the ladder
       let finalText = '';
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
@@ -2062,7 +2265,11 @@
     const ext = externalStt();
     if (ext) {
       try { return await ext.transcribe(blob, { lang: voice.lang }); }
-      catch (error) { voice.sttFailed = true; throw new Error(error.message + ' — ab default sunne wala tareeka chalega.'); }
+      catch (error) {
+        voiceTried.stt.add(ext.engine);
+        voice.sttFailed = true;
+        throw new Error(error.message + ' — ab default sunne wala tareeka chalega.');
+      }
     }
     if (cfg && (cfg.transcribe === 'chat' || (!cfg.transcribe && isGemini(cfg)))) return transcribeViaChat(blob);
     if (!cfg || !cfg.transcribe) {
@@ -2090,6 +2297,249 @@
     return (payload && (payload.text || '')).trim();
   }
 
+  /* ══════════════════════════════════════════════════════════════ LIVE VOICE
+
+     Gemini 2.5 Flash native audio, full duplex: one WebSocket carries the mic up
+     and her voice down, so she hears the user while she is still talking and a
+     spoken word stops her mid-sentence (server-side VAD + interrupt). That is
+     the "phone call" feel; the turn-based loop below is the fallback and keeps
+     working exactly as before when Live is off or unavailable.
+     ---------------------------------------------------------------------- */
+
+  const liveOn = () => {
+    try { return localStorage.getItem('jenni_live_on') === '1'; } catch (error) { return false; }
+  };
+
+  /* The Live API needs a Gemini key. If the active provider is Gemini it reuses
+     that key; otherwise the key saved under "Live voice" is used, so a Groq-only
+     setup can still have a native-audio voice. */
+  function liveKey() {
+    const cfg = state.cfg || {};
+    if (isGemini(cfg) && cfg.apiKey) return cfg.apiKey;
+    return String(cfg.liveKey || '').trim();
+  }
+
+  function liveInstructions() {
+    const manner = PERSONA_SHARED ? PERSONA_SHARED.MANNER.join(' ') : 'Address the user as "sir", be humble and very short.';
+    return [
+      PERSONA.lines.join(' '),
+      manner,
+      'Ye ek live phone call hai. Ek-do chhote vaakya bolo, phir ruk jao taaki user bol sake. Lists, markdown, emoji — kuch nahi.',
+      'Aaj: ' + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) + '.',
+      'Never ask for or repeat API keys, passwords or personal identifiers.'
+    ].join(' ');
+  }
+
+  const live = {
+    socket: null,
+    ctx: null,
+    stream: null,
+    node: null,
+    player: null,
+    state: 'off',          // off | connecting | live | closing
+    retries: 0,
+    startedAt: 0,
+    firstAudioAt: 0,
+    said: ''
+  };
+
+  function liveAvailable() {
+    return Boolean(LIVE && window.WebSocket && (window.AudioContext || window.webkitAudioContext));
+  }
+
+  /** Open the duplex session. */
+  async function startLive() {
+    if (!liveAvailable()) throw new Error('Live voice is browser me nahi chalta.');
+    const key = liveKey();
+    if (!key) throw new Error('Live voice ke liye Gemini key chahiye (Setup → Live voice).');
+    if (live.state === 'live') return;
+    if (live.socket && live.state === 'connecting') return;
+
+    live.state = 'connecting';
+    live.startedAt = now();
+    live.firstAudioAt = 0;
+    live.said = '';
+    paintVoiceUi();
+
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    live.ctx = live.ctx || new Ctx();
+    if (live.ctx.state === 'suspended') { try { await live.ctx.resume(); } catch (error) { /* ignore */ } }
+
+    const ws = new WebSocket(LIVE.url(key, 'v1beta'));
+    live.socket = ws;
+
+    ws.onopen = () => {
+      ws.send(JSON.stringify(LIVE.setupMessage({
+        model: (state.cfg && state.cfg.liveModel) || LIVE.MODELS[0],
+        voice: (state.cfg && state.cfg.liveVoice) || LIVE.DEFAULT_VOICE,
+        instructions: liveInstructions()
+      })));
+    };
+
+    ws.onmessage = async (event) => {
+      const raw = typeof event.data === 'string' ? event.data : await blobText(event.data);
+      const packet = LIVE.readPacket(raw);
+      if (!packet) return;
+      if (packet.kind === 'ready') {
+        live.state = 'live';
+        live.retries = 0;
+        paintVoiceUi();
+        startLiveMic();
+        return;
+      }
+      if (packet.kind === 'audio') {
+        if (!live.firstAudioAt) live.firstAudioAt = now();
+        noteLiveHealthy();          // real audio down the socket = the setup works
+        live.player = live.player || LIVE.createPlayer(live.ctx, packet.rate);
+        live.player.play(LIVE.decodePcm(packet.pcm));
+        voice.speaking = true;
+        paintVoiceUi();
+        return;
+      }
+      if (packet.kind === 'text') {
+        if (packet.role === 'jenni') {
+          live.said = (live.said + ' ' + packet.text).slice(-800);
+          setTranscript(packet.text, false);
+        } else {
+          setTranscript(packet.text, false);
+          voice.lastUserAt = now();
+        }
+        return;
+      }
+      if (packet.kind === 'interrupted') {
+        if (live.player) live.player.stop();      // the user spoke over her — go quiet now
+        voice.speaking = false;
+        paintVoiceUi();
+        return;
+      }
+      if (packet.kind === 'turnComplete') {
+        voice.speaking = false;
+        paintVoiceUi();
+        return;
+      }
+      if (packet.kind === 'close') closeLive('remote');
+    };
+
+    ws.onerror = () => { /* onclose carries the actionable reason */ };
+    ws.onclose = (event) => closeLive(event && event.reason ? event.reason : 'socket');
+  }
+
+  async function blobText(data) {
+    if (data instanceof Blob) return data.text();
+    if (data instanceof ArrayBuffer) return new TextDecoder().decode(data);
+    return String(data || '');
+  }
+
+  /** Microphone → 16 kHz PCM16 → socket, in ~100 ms chunks. */
+  function startLiveMic() {
+    if (!live.ctx || !navigator.mediaDevices || !live.ctx.createMediaStreamSource) return;
+    navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
+      .then((stream) => {
+        if (!voice.mode) { stream.getTracks().forEach((t) => t.stop()); return; }
+        live.stream = stream;
+        const source = live.ctx.createMediaStreamSource(stream);
+        // ScriptProcessor is deprecated but universal; AudioWorklet needs a
+        // separate module file, which is not worth it for a phone app.
+        const node = live.ctx.createScriptProcessor(2048, 1, 1);
+        live.node = node;
+        source.connect(node);
+        node.connect(live.ctx.destination);
+        node.onaudioprocess = (event) => {
+          if (!live.socket || live.socket.readyState !== 1 || live.state !== 'live') return;
+          if (voice.speaking) return;      // half-duplex guard when echo cancellation is weak
+          const input = event.inputBuffer.getChannelData(0);
+          const pcm = AUDIO ? AUDIO.resample(input, live.ctx.sampleRate, LIVE.INPUT_RATE) : input;
+          live.socket.send(JSON.stringify(LIVE.audioMessage(LIVE.encodeMic(pcm))));
+        };
+        voice.listening = true;
+        paintVoiceUi();
+      })
+      .catch(() => {
+        toast('Mic ki permission chahiye — Live voice band, normal voice chalega.', true);
+        closeLive('mic');
+      });
+  }
+
+  function stopLiveMic() {
+    if (live.node) { try { live.node.disconnect(); } catch (error) { /* ignore */ } live.node.onaudioprocess = null; live.node = null; }
+    if (live.stream) { live.stream.getTracks().forEach((t) => t.stop()); live.stream = null; }
+    voice.listening = false;
+  }
+
+  /** Close the session; restart once or twice if the provider dropped us. */
+  function closeLive(reason) {
+    const wasLive = live.state === 'live' || live.state === 'connecting';
+    if (!live.socket && live.state === 'off' && !voice.speaking) return;   // nothing to close
+    const ws = live.socket;
+    live.socket = null;                                    // detach first so close() cannot re-enter
+    live.state = 'off';
+    stopLiveMic();
+    if (live.player) live.player.stop();
+    if (ws) {
+      ws.onclose = null; ws.onmessage = null; ws.onerror = null;
+      try { ws.close(); } catch (error) { /* ignore */ }
+    }
+    voice.speaking = false;
+    paintVoiceUi();
+    if (!voice.mode) return;
+    const retryable = reason !== 'user' && reason !== 'mic' && !/key|quota|permission/i.test(String(reason));
+    if (wasLive && retryable && live.retries < 2) {
+      live.retries += 1;
+      toast('Live connection toot gaya — dobara jod rahi hoon…', true);
+      setTimeout(() => { if (voice.mode) startLive().catch(fallbackToTurnLoop); }, 600 * live.retries);
+      return;
+    }
+    if (reason !== 'user') fallbackToTurnLoop();
+  }
+
+  /* One dropped socket is usually the mobile network, not a broken setup. Keep
+     the Live preference after the first failures so the next voice session
+     tries again; only a run of failures turns it off for good. */
+  const LIVE_FAIL_KEY = 'jenni_live_fails';
+  const LIVE_FAIL_LIMIT = 3;
+
+  function liveFailures() {
+    try { return Number(localStorage.getItem(LIVE_FAIL_KEY) || 0) || 0; } catch (e) { return 0; }
+  }
+  function noteLiveFailure() {
+    const n = liveFailures() + 1;
+    try { localStorage.setItem(LIVE_FAIL_KEY, String(n)); } catch (e) { /* ignore */ }
+    return n;
+  }
+  function clearLiveFailures() {
+    try { localStorage.removeItem(LIVE_FAIL_KEY); } catch (e) { /* ignore */ }
+  }
+
+  function fallbackToTurnLoop() {
+    if (!voice.mode) return;
+    live.state = 'off';
+    const failures = noteLiveFailure();
+    const giveUp = failures >= LIVE_FAIL_LIMIT;
+    if (giveUp) {
+      try { localStorage.setItem('jenni_live_on', '0'); } catch (error) { /* ignore */ }
+    }
+    if (!voice.warnedFallback) {
+      voice.warnedFallback = true;
+      toast(giveUp
+        ? 'Live voice baar-baar toot rahi hai — normal voice mode chalu hai.'
+        : 'Live connection toot gaya — normal voice mode chalu hai, agli baar phir Live try karungi.', true);
+    }
+    paintVoiceUi();
+    listenOnce();
+  }
+
+  /** Typed text while a live session is open goes down the same socket. */
+  /* A session that actually produced audio is proof the setup works. */
+  function noteLiveHealthy() {
+    if (liveFailures()) clearLiveFailures();
+  }
+
+  function liveSendText(text) {
+    if (!live.socket || live.socket.readyState !== 1 || live.state !== 'live') return false;
+    live.socket.send(JSON.stringify(LIVE.textMessage(text)));
+    return true;
+  }
+
   /* ── the loop ──────────────────────────────────────────────────────────── */
 
   function setTranscript(text, isFinal) {
@@ -2114,10 +2564,12 @@
     }
     const label = $('voiceState');
     if (label) {
+      const liveNow = live.state === 'live';
       label.textContent = !voice.mode ? 'Voice mode band'
-        : voice.speaking ? 'Bol rahi hoon…'
-          : voice.listening ? 'Sun rahi hoon…'
-            : 'Voice mode on';
+        : live.state === 'connecting' ? 'Live jod rahi hoon…'
+          : voice.speaking ? (liveNow ? 'Bol rahi hoon — bolo to ruk jaungi' : 'Bol rahi hoon…')
+            : voice.listening ? (liveNow ? 'Live · sun rahi hoon' : 'Sun rahi hoon…')
+              : 'Voice mode on';
     }
     const foot = $('composerFoot');
     if (foot && voice.mode) {
@@ -2148,7 +2600,7 @@
 
   function startVoiceMode() {
     if (!voiceEnabled()) { toast('Voice OFF hai — upar speaker button se ON karo', true); return; }
-    if (!state.cfg || !state.cfg.apiKey) {
+    if (!state.cfg || !(state.cfg.apiKey || (liveOn() && liveKey()))) {
       openSheet('setup');
       setResult('setupResult', 'Voice mode ke liye pehle API key save karo.', 'error');
       return;
@@ -2158,14 +2610,35 @@
     unlockAudio();
     voice.mode = true;
     voice.lastHandled = '';
+    quietStart();                    // arm the silence ladder for this session
     localStorage.setItem('jenni_voice_auto', '1');
     setTranscript('', false);
     paintVoiceUi();
-    listenOnce();
+    // Native-audio full duplex first (Gemini Live): she hears and is heard at the
+    // same time, and a spoken word cuts her off. Falls back to the turn-based
+    // loop when Live is off, unavailable, or has no Gemini key.
+    if (liveOn() && liveAvailable() && liveKey()) {
+      startLive().catch(() => fallbackToTurnLoop());
+      return;
+    }
+    if (liveOn() && live.state === 'connecting') return;   // already on its way
+    // Say why, once per session, instead of silently downgrading.
+    if (liveOn() && !liveAvailable() && !voice.warnedLive) {
+      voice.warnedLive = true;
+      toast('Is browser me Live voice nahi chalti — normal voice mode chalu hai.', true);
+    } else if (liveOn() && liveAvailable() && !liveKey() && !voice.warnedLive) {
+      voice.warnedLive = true;
+      toast('Live voice ke liye Setup me Gemini key daalo.', true);
+    }
+    // Turn-based: greet first, listen second, so "haan sir" is heard instantly.
+    const hello = (PERSONA_SHARED && PERSONA_SHARED.GREETING) || 'Haan sir, ready hoon. Aap kaam boliye, main kar dungi.';
+    speak(hello).then(() => { if (voice.mode) listenOnce(); });
   }
 
   function stopVoiceMode(silent) {
     voice.mode = false;           // first, so nothing schedules a restart
+    quietStop();
+    closeLive('user');
     haltLoop();
     stopSpeaking();
     clearTimeout(voice.recordingTimer);
@@ -2185,19 +2658,66 @@
     else startVoiceMode();
   }
 
+  /** Setup → Live voice: save key/model/voice, and switch the engine on/off. */
+  function saveLiveConfig() {
+    const cfg = Object.assign({}, state.cfg || {});
+    const key = String(($('liveKey') && $('liveKey').value) || '').trim();
+    if (/•/.test(key)) { /* masked, untouched */ } else cfg.liveKey = key;
+    cfg.liveModel = (($('liveModel') && $('liveModel').value) || '').trim() || LIVE.MODELS[0];
+    cfg.liveVoice = (($('liveVoice') && $('liveVoice').value) || '').trim() || LIVE.DEFAULT_VOICE;
+    if (state.cfg && state.cfg.apiKey) saveConfig(Object.assign({}, state.cfg, cfg));
+    else state.cfg = cfg;
+    const on = Boolean(($('liveToggle') && $('liveToggle').checked));
+    try { localStorage.setItem('jenni_live_on', on ? '1' : '0'); } catch (error) { /* ignore */ }
+    setResult('liveResult', on
+      ? 'Live voice ON — bolo, main sun rahi hoon; tum bologe to main ruk jaungi.'
+      : 'Live voice OFF — normal turn-by-turn voice chalegi.', on ? 'ok' : '');
+  }
+
+  function paintLiveConfig() {
+    if (!$('liveToggle')) return;
+    const cfg = state.cfg || {};
+    $('liveToggle').checked = liveOn();
+    $('liveKey').value = cfg.liveKey || (isGemini(cfg) ? '•••••••• (provider key)' : '');
+    $('liveModel').value = cfg.liveModel || LIVE.MODELS[0];
+    $('liveVoice').value = cfg.liveVoice || LIVE.DEFAULT_VOICE;
+    const ready = liveOn() && liveKey();
+    setResult('liveResult', ready
+      ? 'Live voice ready — Gemini 2.5 Flash native audio (free tier).'
+      : 'Live voice ke liye Gemini key daalo (ya provider Gemini rakho).', ready ? 'ok' : '');
+  }
+
   /* A spoken message is handled exactly like a typed one, but the reply is
      always read aloud and then the mic opens again. Repeat guesses from the
      recogniser are ignored so a stray echo cannot send the same thing twice. */
   async function handleVoiceInput(rawText) {
     const text = String(rawText || '').trim();
     if (!text) return;
-    const norm = text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').trim();
+    const norm = text.toLowerCase().replace(/[^\p{L}\p{N}\p{M}\s]/gu, '').trim();
     if (!norm) return;
 
     // Stop words are checked first and always win — the mic often hears the
     // phone's own speaker, and an echo must never lock the user out.
     if (isStopWord(norm)) {
       stopVoiceMode();
+      return;
+    }
+
+    // A cough, "hm", "haan", "जी" — a microphone hears these constantly. They
+    // are real sound (the silence ladder already reset above), but they are
+    // not a request: sending them to the model costs a turn and produces a
+    // confused answer to nothing. Silence.js decides which is which.
+    if (SILENCE && !SILENCE.classify(text).meaningful) {
+      return;
+    }
+
+    // "Briefing sunao" is answered locally — it is her own data, already computed.
+    if (BRIEFING && BRIEFING.wants(norm) && voiceEnabled()) {
+      voice.cooldownUntil = now() + 400;
+      setTranscript(text, true);
+      state.chat.push({ role: 'me', text });
+      briefNow({ speak: true, force: true });
+      paintChat();
       return;
     }
 
@@ -2217,8 +2737,10 @@
     await send(text, { speakAlways: true, fromVoice: true, interrupt: true });
   }
 
+  /* The owner speaks Hinglish and Hindi; "रुको" must stop her as surely as "ruko". */
+  const STOP_RE = /^(ruko|ruk jao|ruk|band karo|band kar do|band|chup|chup ho jao|chup raho|stop|stop it|shut up|bye|goodbye|alvida|ok bye|thats all|bas|bas karo|theek hai band|रुको|रुक जाओ|रुक|बंद करो|बंद|चुप|चुप हो जाओ|बस|बस करो|ठीक है बंद)$/;
   function isStopWord(text) {
-    return /^(ruko|ruk jao|band karo|band kar do|chup|chup ho jao|stop|stop it|shut up|bye|goodbye|alvida|ok bye|thats all|bas|bas karo)$/.test(text);
+    return STOP_RE.test(String(text || '').replace(/\s+/g, ' ').trim());
   }
 
   /* A failed turn in voice mode used to end in a silent bubble: the user kept
@@ -2285,7 +2807,9 @@
   async function refreshEvents() {
     if (!googleReady() || now() - suggestState.at < 30 * 60000) return;
     suggestState.at = now();
-    try { suggestState.events = await googleClient().events(1, now()); } catch (e) { suggestState.events = []; }
+    try { suggestState.events = await googleClient().events(1, now()); suggestState.eventsFailed = false; }
+    catch (e) { suggestState.events = []; suggestState.eventsFailed = true; }
+    if (typeof upgradeBriefWithCalendar === 'function') upgradeBriefWithCalendar();
   }
   function paintSuggestions() {
     const host = $('suggestStrip');
@@ -2330,6 +2854,88 @@
   }
 
   /* ── agent mode: autonomy, audit trail, self-test ───────────────────────── */
+  /* ── the Intezaar tab: a queue of proposals waiting for a decision ─────── */
+  async function decidePending(itemId, allow) {
+    const list = loadPending();
+    const item = PENDING.find(list, itemId, now());
+    if (!item) { paintWaiting(); return; }
+    savePending(PENDING.resolve(list, item.id));
+    if (!allow) { toast('Chhod diya.'); paintWaiting(); return; }
+    const r = await runQueued(item);
+    if (r.ok) {
+      auditPush({ at: now(), tool: item.name, args: '', risk: 'queued', decision: 'approved (queued)', ok: true });
+      toast('Ho gaya sir.');
+    } else {
+      toast('Nahi hua: ' + r.error.slice(0, 90), true);
+    }
+    paintWaiting();
+  }
+
+  async function decideAllPending(allow) {
+    const list = loadPending();
+    const { ok, count } = PENDING.canBatch(list, now());
+    if (!ok) { toast('Ek saath sirf 3 tak. Ek-ek karke dekhein.', true); return; }
+    for (const item of list.slice(0, count)) {
+      // eslint-disable-next-line no-await-in-loop
+      await decidePending(item.id, allow);
+    }
+  }
+
+  function paintWaiting() {
+    const host = $('waitingList'); if (!host) return;
+    host.textContent = '';
+    const list = loadPending();
+    savePending(list);                    // persist the prune
+    if (!list.length) {
+      host.innerHTML = '<p class="empty">Kuch intezaar me nahi. Jab Jenni ek saath kai kaam bolegi, woh yahan aayenge.</p>';
+      paintWaitingControls(0);
+      return;
+    }
+    list.forEach((item) => {
+      const card = document.createElement('div'); card.className = 'card';
+      const title = document.createElement('div'); title.className = 'bubble__text';
+      title.textContent = item.preview;
+      const meta = document.createElement('div'); meta.className = 'field-hint';
+      const when = new Date(item.created).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      meta.textContent = when + ' · 24 ghante me khud hat jayega';
+      const row = document.createElement('div'); row.className = 'row row--wrap';
+      const yes = document.createElement('button');
+      yes.type = 'button'; yes.className = 'btn btn--primary btn--small'; yes.textContent = 'Kar do';
+      yes.addEventListener('click', () => { decidePending(item.id, true); });
+      const no = document.createElement('button');
+      no.type = 'button'; no.className = 'btn btn--small'; no.textContent = 'Chhod do';
+      no.addEventListener('click', () => { decidePending(item.id, false); });
+      row.appendChild(yes); row.appendChild(no);
+      card.appendChild(title); card.appendChild(meta); card.appendChild(row);
+      host.appendChild(card);
+    });
+    paintWaitingControls(list.length);
+  }
+
+  function paintWaitingControls(count) {
+    const row = $('waitingAll'); if (!row) return;
+    row.hidden = count < 2;
+    const badge = $('waitCount');
+    if (badge) { badge.hidden = count === 0; badge.textContent = String(count); }
+  }
+
+  function paintGrants() {
+    const host = $('grantList'); if (!host) return;
+    host.textContent = '';
+    const grants = loadGrants();
+    if (APPROVALS) saveGrants(grants);          // persist the prune
+    grants.forEach((g) => {
+      const row = document.createElement('div'); row.className = 'row row--between';
+      const what = document.createElement('span'); what.textContent = (APPROVALS ? APPROVALS.label(g) : g.key);
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'btn btn--small'; del.textContent = 'Bhool jao';
+      del.addEventListener('click', () => { saveGrants(APPROVALS.forget(loadGrants(), g.key)); paintGrants(); toast('Hata diya sir.'); });
+      row.appendChild(what); row.appendChild(del);
+      host.appendChild(row);
+    });
+    if (!host.children.length) host.innerHTML = '<p class="empty">Koi hamesha-wala permission nahi. Har baar puchungi.</p>';
+  }
+
   function paintActionLog() {
     const host = $('actionLog'); if (!host) return;
     host.textContent = '';
@@ -2379,6 +2985,8 @@
       document.addEventListener('visibilitychange', () => { if (document.hidden) stopWake(); else startWake(); });
     }
     if ($('btnEval')) $('btnEval').addEventListener('click', runSelfTest);
+    if ($('btnWaitAllYes')) $('btnWaitAllYes').addEventListener('click', () => decideAllPending(true));
+    if ($('btnWaitAllNo')) $('btnWaitAllNo').addEventListener('click', () => decideAllPending(false));
     setInterval(() => { refreshEvents().then(paintSuggestions); }, 5 * 60000);
   }
 
@@ -2386,6 +2994,7 @@
   /* ── Setup: choose how Jenni speaks and listens ─────────────────────────── */
   function paintVoiceEngineForm() {
     if (!$('vTtsEngine')) return;
+    if (LIVE) paintLiveConfig();
     const c = loadVoiceCfg();
     $('vTtsEngine').value = c.tts.engine; $('vKey').value = c.tts.key; $('vVoice').value = c.tts.voice;
     $('vModel').value = c.tts.model; $('vBase').value = c.tts.base;
@@ -2407,6 +3016,29 @@
       say(downgraded ? 'Save hua, par kuch adhura tha (key/voice/https URL) — wahan phone ki awaaz rakhi hai.' : 'Save ho gaya. "Awaaz test" dabao.', downgraded ? 'error' : 'ok');
       paintVoiceEngineForm();
     });
+    if ($('btnLiveSave')) {
+      $('btnLiveSave').addEventListener('click', saveLiveConfig);
+      $('liveToggle').addEventListener('change', saveLiveConfig);
+    }
+    if ($('btnLiveTest')) {
+      $('btnLiveTest').addEventListener('click', async () => {
+        saveLiveConfig();
+        const wasMode = voice.mode;
+        voice.mode = true;                      // startLive expects an active mode
+        try {
+          say('Live voice jod rahi hoon…', 'busy');
+          await startLive();
+          await new Promise((resolve) => setTimeout(resolve, 1200));
+          setResult('liveResult', live.state === 'live'
+            ? `Live ready ✓ (${live.firstAudioAt ? Math.max(0, live.firstAudioAt - live.startedAt) + ' ms first audio' : 'connect ho gaya'})`
+            : 'Jod nahi payi — key/permission dekho.', live.state === 'live' ? 'ok' : 'error');
+        } catch (error) {
+          setResult('liveResult', error.message, 'error');
+        } finally {
+          if (!wasMode) { voice.mode = false; closeLive('user'); paintVoiceUi(); }
+        }
+      });
+    }
     $('btnVoicesLoad').addEventListener('click', async () => {
       try {
         say('Voices la rahi hoon…', 'busy');
@@ -2986,8 +3618,8 @@
     /* Everything that took time to build goes in the backup — the key never does. */
     return {
       drafts: state.drafts,
-      // Spare provider keys are secrets too: back them out, never export them.
-      config: state.cfg ? { ...state.cfg, apiKey: '', fallbackKeys: {} } : null,
+      // Spare provider keys and the live-voice key are secrets too: back them out.
+      config: state.cfg ? { ...state.cfg, apiKey: '', fallbackKeys: {}, liveKey: '' } : null,
       drive: state.drive,
       notes: state.notes,
       memory: memory ? memory.all() : [],
@@ -3159,7 +3791,7 @@
 
   /* ══════════════════════════════════════════════════════════════ SHEETS */
 
-  const ROUTES = ['chat', 'voice', 'office', 'drafts', 'drive', 'setup'];
+  const ROUTES = ['chat', 'voice', 'office', 'drafts', 'drive', 'waiting', 'setup'];
 
   function openSheet(name, options = {}) {
     closeSheets({ keepMemory: true });
@@ -3172,7 +3804,8 @@
     if (name === 'drive') { paintDrive(); listDriveFiles(); paintBackupStatus(); }
     if (name === 'setup') fillSetupForm();
     if (name === 'office') paintOffice();
-    if (name === 'setup') { paintActionLog(); paintNotes(); paintVoiceEngineForm(); }
+    if (name === 'waiting') paintWaiting();
+    if (name === 'setup') { paintActionLog(); paintGrants(); paintNotes(); paintVoiceEngineForm(); }
     rememberScreen(name);
     if (!options.silent) setHash(name);
     paintTabs();
@@ -3228,6 +3861,12 @@
       if (open) active = open.id.replace('sheet-', '');
     }
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('is-on', t.dataset.tab === active));
+    const waitCount = $('waitCount');
+    if (waitCount) {
+      const n = loadPending().length;
+      waitCount.hidden = n === 0;
+      waitCount.textContent = String(n);
+    }
   }
 
 
@@ -4004,15 +4643,65 @@
     el.style.height = Math.min(el.scrollHeight, 132) + 'px';
   }
 
-  /* Once a day, the first time the app opens unlocked: tasks due or overdue.
-     Local only — no model call, so it costs nothing and works offline. */
+  /* Once a day, the first time the app opens unlocked: the day's briefing.
+     Local only — no model call — so it costs nothing and works offline. It is
+     written to be heard (briefing.js) and spoken when voice is on. */
+  const BRIEF_SPOKEN = 'jenni_brief_spoken';
+  const briefState = { day: '', text: '', speaks: false, spoken: false, upgraded: false };
+
+  /**
+   * @param {{speak?: boolean, force?: boolean}} opts
+   *   force = the owner asked for it, so even an empty day gets an answer.
+   *   Unprompted, a day with nothing on it stays quiet — "good morning, nothing
+   *   to do" is noise, and it would steal the greeting on every fresh install.
+   */
+  function briefNow({ speak: speakIt, force } = {}) {
+    if (!BRAIN || !BRIEFING) return '';
+    const events = (suggestState.events || []).map((e) => ({ title: e.title, start: e.start }));
+    const b = BRIEFING.compose({ tasks: loadNotes(), events, now: now(), calendarDown: Boolean(suggestState.eventsFailed) });
+    if (!b.text || (b.empty && !force)) return '';
+    state.chat.push({ role: 'jenni', text: b.text });
+    persist('chat');
+    try { localStorage.setItem('jenni_brief_text', b.text); } catch (e) { /* ignore */ }
+    if (speakIt && voiceEnabled()) speak(b.text);
+    return b.text;
+  }
+
   function maybeBrief() {
-    if (!BRAIN) return;
-    const day = new Date().toISOString().slice(0, 10);
+    if (!BRAIN || !BRIEFING) return;
+    const day = todayIso();
     try { if (localStorage.getItem('jenni_brief_day') === day) return; } catch (e) { return; }
-    const text = BRAIN.briefing(loadNotes());
     try { localStorage.setItem('jenni_brief_day', day); } catch (e) { /* ignore */ }
-    if (text) { state.chat.push({ role: 'jenni', text }); persist('chat'); }
+    let lastSpoken = 0;
+    try { lastSpoken = Number(localStorage.getItem(BRIEF_SPOKEN) || 0); } catch (e) { lastSpoken = 0; }
+    briefState.speaks = BRIEFING.shouldSpeak({ now: now(), lastSpoken, voiceOn: voiceEnabled() });
+    if (briefState.speaks) { try { localStorage.setItem(BRIEF_SPOKEN, String(now())); } catch (e) { /* ignore */ } }
+    const text = briefNow({ speak: briefState.speaks });
+    briefState.day = day;
+    briefState.text = text;
+    if (briefState.speaks) briefState.spoken = true;
+  }
+
+  /* The first brief is written before the calendar is fetched — when events
+     arrive, upgrade it (a 9 am meeting outranks an undated task). Only today's
+     first brief is upgraded, and only if it was the one just written. */
+  function upgradeBriefWithCalendar() {
+    if (briefState.upgraded || !briefState.day || briefState.day !== todayIso()) return;
+    if (!Array.isArray(suggestState.events) || !suggestState.events.length) { briefState.upgraded = true; return; }
+    briefState.upgraded = true;
+    let oldText = '';
+    try { oldText = localStorage.getItem('jenni_brief_text') || ''; } catch (e) { oldText = ''; }
+    const before = oldText || briefState.text;
+    const after = BRIEFING.compose({ tasks: loadNotes(), events: suggestState.events, now: now() }).text;
+    if (!after || after === before) return;
+    // rewrite the bubble in place instead of adding a second briefing
+    const idx = state.chat.map((m) => m.text).lastIndexOf(before);
+    if (idx >= 0) state.chat[idx] = { role: 'jenni', text: after };
+    else state.chat.push({ role: 'jenni', text: after });
+    persist('chat');
+    paintChat();
+    if (briefState.spoken && voiceEnabled()) speak('Sir, ek update: ' + after);
+    try { localStorage.setItem('jenni_brief_text', after); } catch (e) { /* ignore */ }
   }
 
   function showApp(options = {}) {
@@ -4145,6 +4834,7 @@
       // "Chup" means quiet for real: stop the stream too, or the rest of the
       // answer keeps arriving and gets read out anyway.
       if (voice.activeSpeaker && voice.activeSpeaker.mute) voice.activeSpeaker.mute();
+      if (live.player) live.player.stop();
       stopSpeaking();
       if (state.busy) interruptTurn();
       if (voice.mode) scheduleListen(300);
@@ -4184,7 +4874,11 @@
         const host = $('packList'); host.textContent = '';
         loadPacks().forEach((p) => {
           const row = document.createElement('div'); row.className = 'row';
-          const label = document.createElement('span'); label.style.flex = '1'; label.textContent = p.name + ' — ' + (p.description || '').slice(0, 70);
+          const label = document.createElement('span'); label.style.flex = '1';
+          // Version comes from the tolerant pass; show it when the pack has
+          // one, because "which of my six notice packs is this?" is a real
+          // question once a repo installs a dozen.
+          label.textContent = p.name + (p.version ? ' v' + p.version : '') + ' — ' + (p.description || '').slice(0, 70);
           const del = document.createElement('button'); del.type = 'button'; del.className = 'btn btn--ghost'; del.textContent = 'Remove';
           del.addEventListener('click', () => { writeJson(LS.packs, loadPacks().filter((x) => x.name !== p.name)); paintPacks(); });
           row.append(label, del); host.appendChild(row);
@@ -4196,7 +4890,8 @@
           const found = await CN.fetchPacks($('packRepo').value, GH);
           const have = loadPacks().filter((p) => !found.some((f) => f.name === p.name));
           writeJson(LS.packs, have.concat(found).slice(-30)); paintPacks();
-          say(found.length + ' skill install hui: ' + found.map((f) => f.name).join(', '), 'ok');
+          say(found.length + ' skill install hui: ' + found.map((f) => f.name).join(', ')
+            + (found.skipped && found.skipped.length ? '  (' + found.skipped.length + ' chhodi gayi — naam ya description theek nahi)' : ''), 'ok');
         } catch (error) { say(error.message, 'error'); }
       });
       $('btnPackFind').addEventListener('click', async () => {
