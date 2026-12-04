@@ -147,6 +147,19 @@
     </div>
   </header>
 
+  <!-- One-time install offer. Hidden by default; app.js fills it in and only
+       shows it when the browser can actually install (see docs/install.js). -->
+  <div class="install" id="installBar" hidden role="region" aria-label="Install app">
+    <div class="install__text">
+      <strong id="installTitle">Phone par app jaisi laga lo</strong>
+      <span id="installBody">Home screen par icon aur offline shell.</span>
+    </div>
+    <div class="install__actions">
+      <button class="btn btn--primary btn--small" type="button" id="btnInstallGo" hidden>Install</button>
+      <button class="btn btn--small" type="button" id="btnInstallLater" aria-label="Not now">Baad me</button>
+    </div>
+  </div>
+
   <main class="chat" id="chatScroll">
     <div class="suggest" id="suggestStrip" hidden aria-label="Jenni ke suggestions"></div>
     <div class="chat__inner" id="messages" aria-live="polite" aria-relevant="additions"></div>
@@ -183,6 +196,9 @@
     <div class="composer__box">
       <textarea class="composer__input" id="input" rows="1" placeholder="Ya yahan likho…" enterkeyhint="send" autocomplete="off"></textarea>
       <div class="composer__btns">
+        <button class="plus" type="button" id="btnComposerPlus" aria-label="Office desk — notice, circular, letter" title="Office desk">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
         <button class="mic" type="button" id="btnMic" aria-label="Speak one message">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
         </button>
@@ -203,10 +219,6 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
       <span>Voice</span>
     </button>
-    <button class="tab" type="button" data-tab="office">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M4 12h16"/></svg>
-      <span>Office</span>
-    </button>
     <button class="tab" type="button" data-tab="waiting">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
       <span>Intezaar</span>
@@ -220,10 +232,6 @@
     <button class="tab" type="button" data-tab="drive">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8.4 3.2 7.2 12.4"/><path d="M15.6 3.2H8.4L2.8 12.9h7.2z"/><path d="M6.9 17.3h11.2l3.1-5.4H9.9z"/></svg>
       <span>Drive</span>
-    </button>
-    <button class="tab" type="button" data-tab="setup">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 14.5a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1A2 2 0 1 1 4.3 16.5l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1A2 2 0 1 1 7.1 3.7l.1.1a1.7 1.7 0 0 0 2.9-1.2V2.4a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.5.9Z"/></svg>
-      <span>Setup</span>
     </button>
   </nav>
 </div>
@@ -368,253 +376,269 @@
   <div class="sheet__body">
     <div class="status" id="setupStatus"><span class="status__dot"></span><span id="setupStatusText">No key</span></div>
 
-    <h3 class="sheet__sub">1. AI provider</h3>
-    <div class="picker picker--grid" role="group" aria-label="Provider presets" id="provGrid"></div>
-    <label class="label" for="apiKey">API key</label>
-    <div class="input-group">
-      <input class="field" id="apiKey" type="password" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="paste key">
-      <button class="icon-btn" type="button" id="btnRevealKey" aria-label="Show or hide the key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg></button>
-    </div>
-    <label class="label" for="baseUrl">Base URL</label>
-    <input class="field mono" id="baseUrl" spellcheck="false" autocapitalize="off">
-    <div class="label-row">
-      <label class="label" for="model">Model</label>
-      <a class="label-row__link" id="modelListLink" href="https://console.groq.com/docs/models" target="_blank" rel="noopener noreferrer">Models list</a>
-    </div>
-    <input class="field mono" id="model" spellcheck="false" autocapitalize="off">
-    <label class="label" for="transcribe">Voice-to-text model (optional)</label>
-    <input class="field mono" id="transcribe" spellcheck="false" autocapitalize="off">
-    <div class="row row--wrap">
-      <button class="btn btn--primary" type="button" id="btnSave">Save</button>
-      <button class="btn" type="button" id="btnTest">Test connection</button>
-      <button class="btn btn--ghost" type="button" id="btnForget">Delete key</button>
-    </div>
-    <p class="room-result" id="setupResult" role="status" aria-live="polite"></p>
-
-    <h3 class="sheet__sub">Backup provider (optional)</h3>
-    <p class="field-hint">Jab main provider 503/limit de ya key expired ho, Jenni isi spare key se jawab la degi. Key wahi PIN vault me encrypted rehti hai — backup file me kabhi nahi jaati.</p>
-    <label class="label" for="fbProvider">Spare provider</label>
-    <select class="field" id="fbProvider">
-      <option value="">— koi nahi —</option>
-    </select>
-    <input class="field" id="fbKey" type="password" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="spare API key">
-    <div class="row row--wrap">
-      <button class="btn" type="button" id="btnFbSave">Save spare key</button>
-      <button class="btn btn--ghost" type="button" id="btnFbClear">Remove</button>
-    </div>
-    <p class="room-result" id="fbResult" role="status" aria-live="polite"></p>
-
-    <h3 class="sheet__sub">Notes &amp; tasks</h3>
-    <div id="notesList"></div>
-    <input class="field" id="memInput" maxlength="220" placeholder="note, ya  todo: SA1 report Monday">
-    <label class="row"><input type="checkbox" id="remindToggle"> <span>Task reminders (notification)</span></label>
-    <p class="room-result" id="remindInfo" role="status"></p>
-    <div class="row row--wrap">
-      <button class="btn btn--primary" type="button" id="btnMemAdd">Add</button>
-      <button class="btn btn--ghost" type="button" id="btnMemClear">Clear all</button>
-    </div>
-
-    <h3 class="sheet__sub">NeverMind agents &amp; skill packs</h3>
-    <label class="label" for="nmUrl">NeverMind (sirf isi computer par)</label>
-    <input class="field mono" id="nmUrl" spellcheck="false" autocapitalize="off" placeholder="http://localhost:8317">
-    <p class="field-hint">NeverMind me login nahi hai, isliye wo internet ya WiFi par kabhi khula mat rakho. Phone se seedha jodna band hai — phone par NeverMind apna page khol ke use karo.</p>
-    <div class="row row--wrap">
-      <button class="btn btn--primary" type="button" id="btnNmSave">Connect</button>
-      <button class="btn" type="button" id="btnNmSync">Memory sync</button>
-    </div>
-    <label class="label" for="packRepo">Skill pack (GitHub owner/repo with SKILL.md)</label>
-    <input class="field mono" id="packRepo" spellcheck="false" autocapitalize="off" placeholder="anveshix/PpSkills-">
-    <div class="row row--wrap">
-      <button class="btn btn--primary" type="button" id="btnPackAdd">Install</button>
-    </div>
-    <div id="packList"></div>
-    <input class="field" id="packQuery" placeholder="skills.sh par dhundo (e.g. pdf, testing)">
-    <button class="btn" type="button" id="btnPackFind">Find skills</button>
-    <p class="room-result" id="nmResult" role="status" aria-live="polite"></p>
-
-    <h3 class="sheet__sub">Live voice — phone call jaisa (fastest)</h3>
-    <p class="field-hint">Gemini 2.5 Flash native audio: ek hi live connection par aap bolte ho, Jenni sunti hai aur bolti hai — aap bolna shuru karo to wo turant ruk jaati hai. Free tier par chalta hai. Key PIN vault me encrypted rehti hai.</p>
-    <label class="row"><input type="checkbox" id="liveToggle"> <span>Live voice ON (default: turn-by-turn)</span></label>
-    <input class="field" id="liveKey" type="password" spellcheck="false" autocomplete="off" placeholder="Gemini API key (khali = provider ki Gemini key)">
-    <input class="field mono" id="liveModel" spellcheck="false" autocapitalize="off" placeholder="gemini-2.5-flash-native-audio-preview-12-2025">
-    <input class="field mono" id="liveVoice" spellcheck="false" autocapitalize="off" placeholder="Voice: Zephyr / Puck / Kore / Charon">
-    <div class="row row--wrap">
-      <button class="btn btn--primary btn--small" type="button" id="btnLiveSave">Save live voice</button>
-      <button class="btn btn--small" type="button" id="btnLiveTest">Live test</button>
-    </div>
-    <p class="room-result" id="liveResult" role="status" aria-live="polite"></p>
-
-    <h3 class="sheet__sub">Awaaz engine (bolna / sunna)</h3>
-    <p class="field-hint">Default: phone ki free awaaz. Chaho to ElevenLabs ya apna open-source voice server (OpenAI-compatible). Jo Jenni bolegi wo us service ko bheja jata hai; key PIN se encrypt rehti hai.</p>
-    <label class="label" for="vTtsEngine">Bolna (TTS)</label>
-    <select class="field" id="vTtsEngine">
-      <option value="browser">Phone ki awaaz (free)</option>
-      <option value="eleven">ElevenLabs</option>
-      <option value="compat">OpenAI-compatible server (Kokoro, Piper, OpenAI, Groq…)</option>
-    </select>
-    <input class="field" id="vKey" type="password" autocomplete="off" placeholder="API key (ElevenLabs / server)">
-    <input class="field mono" id="vVoice" spellcheck="false" autocapitalize="off" placeholder="Voice ID (ElevenLabs) ya voice naam (af_bella, alloy…)">
-    <select class="field" id="vVoiceList" hidden></select>
-    <input class="field mono" id="vModel" spellcheck="false" autocapitalize="off" placeholder="Model (khali = default; ElevenLabs: eleven_flash_v2_5)">
-    <input class="field mono" id="vBase" spellcheck="false" autocapitalize="off" placeholder="Server URL https://…/v1 (sirf OpenAI-compatible ke liye)">
-    <label class="label" for="vSttEngine">Sunna (STT)</label>
-    <select class="field" id="vSttEngine">
-      <option value="default">Browser / Gemini (default)</option>
-      <option value="eleven">ElevenLabs Scribe</option>
-      <option value="compat">OpenAI-compatible server (Whisper, faster-whisper…)</option>
-    </select>
-    <input class="field" id="vSttKey" type="password" autocomplete="off" placeholder="STT key (khali = upar wali key)">
-    <input class="field mono" id="vSttBase" spellcheck="false" autocapitalize="off" placeholder="STT server URL https://…/v1">
-    <input class="field mono" id="vSttModel" spellcheck="false" autocapitalize="off" placeholder="STT model (khali = scribe_v1 / whisper-1)">
-    <div class="row row--wrap">
-      <button class="btn btn--primary btn--small" type="button" id="btnVoiceCfgSave">Save</button>
-      <button class="btn btn--small" type="button" id="btnVoicesLoad">Meri ElevenLabs voices</button>
-      <button class="btn btn--small" type="button" id="btnVoiceCfgTest">Awaaz test</button>
-    </div>
-    <p class="room-result" id="vResult" role="status" aria-live="polite"></p>
-
-    <h3 class="sheet__sub">Jenni ka agent mode</h3>
-    <label class="label" for="autonomySel">Kitni azaadi</label>
-    <select class="field" id="autonomySel">
-      <option value="smart">Smart — phone ke andar ke kaam khud, bahar ke kaam (mail draft, calendar) puch kar</option>
-      <option value="ask">Sab kuch puch kar</option>
-      <option value="auto">Zyada khud (bahar ke kaam phir bhi puchegi)</option>
-    </select>
-    <label class="row"><input type="checkbox" id="wakeToggle"> <span>"Hey Jenni" bolke jagao (app khula ho tab)</span></label>
-    <label class="row"><input type="checkbox" id="bargeToggle"> <span>Beech me tok sakte ho (headphones best)</span></label>
-    <p class="field-hint">Kya kiya: Jenni ke har tool-kaam ka record neeche. Mail <strong>bhejna</strong> uske bas me hai hi nahi.</p>
-    <div id="actionLog" class="stack stack--tight"></div>
-    <h3 class="sheet__sub">Hamesha di gayi permission</h3>
-    <p class="field-hint">Ek baar "hamesha" bolne par sirf wahi cheez (jaise ek mail domain) yaad rehti hai — poora tool nahi. Kabhi bhi hata sakte hain.</p>
-    <div id="grantList" class="stack stack--tight"></div>
-
-    <h3 class="sheet__sub">Jenni ki jaanch (self-test)</h3>
-    <p class="field-hint">16 asli sawal, model ke jawab par nambar. Model ya prompt badalne ke baad chalao — behtar hui ya nahi, dikh jayega. (~16 requests)</p>
-    <div class="row row--wrap"><button class="btn btn--small" type="button" id="btnEval">Jaanch chalao</button></div>
-    <p class="room-result" id="evalResult" role="status"></p>
-    <div id="evalOut" class="stack stack--tight"></div>
-
-    <h3 class="sheet__sub">2. Security</h3>
-    <div class="secgrid">
-      <div class="secgrid__cell">
-        <span class="secgrid__label">Key</span>
-        <strong id="secKeyState">—</strong>
-      </div>
-      <div class="secgrid__cell">
-        <span class="secgrid__label">PIN lock</span>
-        <strong id="secPinState">—</strong>
-      </div>
-      <div class="secgrid__cell">
-        <span class="secgrid__label">Auto-lock</span>
-        <strong id="secAutoState">2 min</strong>
-      </div>
-      <div class="secgrid__cell">
-        <span class="secgrid__label">Requests</span>
-        <strong>Direct</strong>
-      </div>
-    </div>
-
-    <label class="label" for="autoLockSelect">Auto-lock (idle)</label>
-    <select class="field" id="autoLockSelect">
-      <option value="60000">1 minute</option>
-      <option value="120000" selected>2 minutes</option>
-      <option value="300000">5 minutes</option>
-      <option value="900000">15 minutes</option>
-      <option value="0">Never</option>
-    </select>
-
-    <label class="toggle-row" for="lockOnHideToggle">
-      <span>
-        <strong>Tab chhupate hi lock</strong>
-        <span class="card__meta">App background me jaate hi PIN maange</span>
-      </span>
-      <input type="checkbox" id="lockOnHideToggle" class="switch" checked>
-    </label>
-
-    <div class="row row--wrap">
-      <button class="btn btn--small" type="button" id="btnLockNow">Lock now</button>
-      <button class="btn btn--small" type="button" id="btnChangePin">Change PIN</button>
-      <button class="btn btn--small btn--danger" type="button" id="btnPanic">Erase everything</button>
-    </div>
-    <p class="field-hint">PIN 5 baar galat = 1 min se 15 min tak lock. <strong>Erase</strong> key, PIN, drafts, chat — sab mita deta hai.</p>
-
-    <details class="more">
-      <summary>Phone par install</summary>
-      <div class="more__body">
-        <p class="field-hint"><strong>Android:</strong> ⋮ → Add to Home screen. <strong>iPhone:</strong> Share → Add to Home Screen.</p>
-      </div>
+        <details class="group" open>
+      <summary class="group__head">API key, model, voice engine, agent power</summary>
+      <h3 class="sheet__sub">1. AI provider</h3>
+          <div class="picker picker--grid" role="group" aria-label="Provider presets" id="provGrid"></div>
+          <label class="label" for="apiKey">API key</label>
+          <div class="input-group">
+            <input class="field" id="apiKey" type="password" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="paste key">
+            <button class="icon-btn" type="button" id="btnRevealKey" aria-label="Show or hide the key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg></button>
+          </div>
+          <label class="label" for="baseUrl">Base URL</label>
+          <input class="field mono" id="baseUrl" spellcheck="false" autocapitalize="off">
+          <div class="label-row">
+            <label class="label" for="model">Model</label>
+            <a class="label-row__link" id="modelListLink" href="https://console.groq.com/docs/models" target="_blank" rel="noopener noreferrer">Models list</a>
+          </div>
+          <input class="field mono" id="model" spellcheck="false" autocapitalize="off">
+          <label class="label" for="transcribe">Voice-to-text model (optional)</label>
+          <input class="field mono" id="transcribe" spellcheck="false" autocapitalize="off">
+          <div class="row row--wrap">
+            <button class="btn btn--primary" type="button" id="btnSave">Save</button>
+            <button class="btn" type="button" id="btnTest">Test connection</button>
+            <button class="btn btn--ghost" type="button" id="btnForget">Delete key</button>
+          </div>
+          <p class="room-result" id="setupResult" role="status" aria-live="polite"></p>
+      
+          <h3 class="sheet__sub">Backup provider (optional)</h3>
+          <p class="field-hint">Jab main provider 503/limit de ya key expired ho, Jenni isi spare key se jawab la degi. Key wahi PIN vault me encrypted rehti hai — backup file me kabhi nahi jaati.</p>
+          <label class="label" for="fbProvider">Spare provider</label>
+          <select class="field" id="fbProvider">
+            <option value="">— koi nahi —</option>
+          </select>
+          <input class="field" id="fbKey" type="password" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="spare API key">
+          <div class="row row--wrap">
+            <button class="btn" type="button" id="btnFbSave">Save spare key</button>
+            <button class="btn btn--ghost" type="button" id="btnFbClear">Remove</button>
+          </div>
+          <p class="room-result" id="fbResult" role="status" aria-live="polite"></p>
+      
+          <h3 class="sheet__sub">Notes &amp; tasks</h3>
+          <div id="notesList"></div>
+          <input class="field" id="memInput" maxlength="220" placeholder="note, ya  todo: SA1 report Monday">
+          <label class="row"><input type="checkbox" id="remindToggle"> <span>Task reminders (notification)</span></label>
+          <p class="room-result" id="remindInfo" role="status"></p>
+          <div class="row row--wrap">
+            <button class="btn btn--primary" type="button" id="btnMemAdd">Add</button>
+            <button class="btn btn--ghost" type="button" id="btnMemClear">Clear all</button>
+          </div>
+      
+          <h3 class="sheet__sub">NeverMind agents &amp; skill packs</h3>
+          <label class="label" for="nmUrl">NeverMind (sirf isi computer par)</label>
+          <input class="field mono" id="nmUrl" spellcheck="false" autocapitalize="off" placeholder="http://localhost:8317">
+          <p class="field-hint">NeverMind me login nahi hai, isliye wo internet ya WiFi par kabhi khula mat rakho. Phone se seedha jodna band hai — phone par NeverMind apna page khol ke use karo.</p>
+          <div class="row row--wrap">
+            <button class="btn btn--primary" type="button" id="btnNmSave">Connect</button>
+            <button class="btn" type="button" id="btnNmSync">Memory sync</button>
+          </div>
+          <label class="label" for="packRepo">Skill pack (GitHub owner/repo with SKILL.md)</label>
+          <input class="field mono" id="packRepo" spellcheck="false" autocapitalize="off" placeholder="anveshix/PpSkills-">
+          <div class="row row--wrap">
+            <button class="btn btn--primary" type="button" id="btnPackAdd">Install</button>
+          </div>
+          <div id="packList"></div>
+          <input class="field" id="packQuery" placeholder="skills.sh par dhundo (e.g. pdf, testing)">
+          <button class="btn" type="button" id="btnPackFind">Find skills</button>
+          <p class="room-result" id="nmResult" role="status" aria-live="polite"></p>
+      
+          <h3 class="sheet__sub">Live voice — phone call jaisa (fastest)</h3>
+          <p class="field-hint">Gemini 2.5 Flash native audio: ek hi live connection par aap bolte ho, Jenni sunti hai aur bolti hai — aap bolna shuru karo to wo turant ruk jaati hai. Free tier par chalta hai. Key PIN vault me encrypted rehti hai.</p>
+          <label class="row"><input type="checkbox" id="liveToggle"> <span>Live voice ON (default: turn-by-turn)</span></label>
+          <input class="field" id="liveKey" type="password" spellcheck="false" autocomplete="off" placeholder="Gemini API key (khali = provider ki Gemini key)">
+          <input class="field mono" id="liveModel" spellcheck="false" autocapitalize="off" placeholder="gemini-2.5-flash-native-audio-preview-12-2025">
+          <input class="field mono" id="liveVoice" spellcheck="false" autocapitalize="off" placeholder="Voice: Zephyr / Puck / Kore / Charon">
+          <div class="row row--wrap">
+            <button class="btn btn--primary btn--small" type="button" id="btnLiveSave">Save live voice</button>
+            <button class="btn btn--small" type="button" id="btnLiveTest">Live test</button>
+          </div>
+          <p class="room-result" id="liveResult" role="status" aria-live="polite"></p>
+      
+          <h3 class="sheet__sub">Awaaz engine (bolna / sunna)</h3>
+          <p class="field-hint">Default: phone ki free awaaz. Chaho to ElevenLabs ya apna open-source voice server (OpenAI-compatible). Jo Jenni bolegi wo us service ko bheja jata hai; key PIN se encrypt rehti hai.</p>
+          <label class="label" for="vTtsEngine">Bolna (TTS)</label>
+          <select class="field" id="vTtsEngine">
+            <option value="browser">Phone ki awaaz (free)</option>
+            <option value="eleven">ElevenLabs</option>
+            <option value="compat">OpenAI-compatible server (Kokoro, Piper, OpenAI, Groq…)</option>
+          </select>
+          <input class="field" id="vKey" type="password" autocomplete="off" placeholder="API key (ElevenLabs / server)">
+          <input class="field mono" id="vVoice" spellcheck="false" autocapitalize="off" placeholder="Voice ID (ElevenLabs) ya voice naam (af_bella, alloy…)">
+          <select class="field" id="vVoiceList" hidden></select>
+          <input class="field mono" id="vModel" spellcheck="false" autocapitalize="off" placeholder="Model (khali = default; ElevenLabs: eleven_flash_v2_5)">
+          <input class="field mono" id="vBase" spellcheck="false" autocapitalize="off" placeholder="Server URL https://…/v1 (sirf OpenAI-compatible ke liye)">
+          <label class="label" for="vSttEngine">Sunna (STT)</label>
+          <select class="field" id="vSttEngine">
+            <option value="default">Browser / Gemini (default)</option>
+            <option value="eleven">ElevenLabs Scribe</option>
+            <option value="compat">OpenAI-compatible server (Whisper, faster-whisper…)</option>
+          </select>
+          <input class="field" id="vSttKey" type="password" autocomplete="off" placeholder="STT key (khali = upar wali key)">
+          <input class="field mono" id="vSttBase" spellcheck="false" autocapitalize="off" placeholder="STT server URL https://…/v1">
+          <input class="field mono" id="vSttModel" spellcheck="false" autocapitalize="off" placeholder="STT model (khali = scribe_v1 / whisper-1)">
+          <div class="row row--wrap">
+            <button class="btn btn--primary btn--small" type="button" id="btnVoiceCfgSave">Save</button>
+            <button class="btn btn--small" type="button" id="btnVoicesLoad">Meri ElevenLabs voices</button>
+            <button class="btn btn--small" type="button" id="btnVoiceCfgTest">Awaaz test</button>
+          </div>
+          <p class="room-result" id="vResult" role="status" aria-live="polite"></p>
+      
+          <h3 class="sheet__sub">Jenni ka agent mode</h3>
+          <label class="label" for="autonomySel">Kitni azaadi</label>
+          <select class="field" id="autonomySel">
+            <option value="smart">Smart — phone ke andar ke kaam khud, bahar ke kaam (mail draft, calendar) puch kar</option>
+            <option value="ask">Sab kuch puch kar</option>
+            <option value="auto">Zyada khud (bahar ke kaam phir bhi puchegi)</option>
+          </select>
+          <label class="row"><input type="checkbox" id="wakeToggle"> <span>"Hey Jenni" bolke jagao (app khula ho tab)</span></label>
+          <label class="row"><input type="checkbox" id="bargeToggle"> <span>Beech me tok sakte ho (headphones best)</span></label>
+          <p class="field-hint">Kya kiya: Jenni ke har tool-kaam ka record neeche. Mail <strong>bhejna</strong> uske bas me hai hi nahi.</p>
+          <div id="actionLog" class="stack stack--tight"></div>
+          <h3 class="sheet__sub">Hamesha di gayi permission</h3>
+          <p class="field-hint">Ek baar "hamesha" bolne par sirf wahi cheez (jaise ek mail domain) yaad rehti hai — poora tool nahi. Kabhi bhi hata sakte hain.</p>
+          <div id="grantList" class="stack stack--tight"></div>
+      
+          <h3 class="sheet__sub">Jenni ki jaanch (self-test)</h3>
+          <p class="field-hint">16 asli sawal, model ke jawab par nambar. Model ya prompt badalne ke baad chalao — behtar hui ya nahi, dikh jayega. (~16 requests)</p>
+          <div class="row row--wrap"><button class="btn btn--small" type="button" id="btnEval">Jaanch chalao</button></div>
+          <p class="room-result" id="evalResult" role="status"></p>
+          <div id="evalOut" class="stack stack--tight"></div>
+      
+          
+    </details>
+    <details class="group">
+      <summary class="group__head">PIN lock, auto-lock, what is stored encrypted</summary>
+      <h3 class="sheet__sub">2. Security</h3>
+          <div class="secgrid">
+            <div class="secgrid__cell">
+              <span class="secgrid__label">Key</span>
+              <strong id="secKeyState">—</strong>
+            </div>
+            <div class="secgrid__cell">
+              <span class="secgrid__label">PIN lock</span>
+              <strong id="secPinState">—</strong>
+            </div>
+            <div class="secgrid__cell">
+              <span class="secgrid__label">Auto-lock</span>
+              <strong id="secAutoState">2 min</strong>
+            </div>
+            <div class="secgrid__cell">
+              <span class="secgrid__label">Requests</span>
+              <strong>Direct</strong>
+            </div>
+          </div>
+      
+          <label class="label" for="autoLockSelect">Auto-lock (idle)</label>
+          <select class="field" id="autoLockSelect">
+            <option value="60000">1 minute</option>
+            <option value="120000" selected>2 minutes</option>
+            <option value="300000">5 minutes</option>
+            <option value="900000">15 minutes</option>
+            <option value="0">Never</option>
+          </select>
+      
+          <label class="toggle-row" for="lockOnHideToggle">
+            <span>
+              <strong>Tab chhupate hi lock</strong>
+              <span class="card__meta">App background me jaate hi PIN maange</span>
+            </span>
+            <input type="checkbox" id="lockOnHideToggle" class="switch" checked>
+          </label>
+      
+          <div class="row row--wrap">
+            <button class="btn btn--small" type="button" id="btnLockNow">Lock now</button>
+            <button class="btn btn--small" type="button" id="btnChangePin">Change PIN</button>
+            <button class="btn btn--small btn--danger" type="button" id="btnPanic">Erase everything</button>
+          </div>
+          <p class="field-hint">PIN 5 baar galat = 1 min se 15 min tak lock. <strong>Erase</strong> key, PIN, drafts, chat — sab mita deta hai.</p>
+      
+          <details class="more">
+            <summary>Phone par install</summary>
+            <div class="more__body">
+              <p class="field-hint"><strong>Android:</strong> ⋮ → Add to Home screen. <strong>iPhone:</strong> Share → Add to Home Screen.</p>
+            </div>
+          </details>
+      
+          
+    </details>
+    <details class="group">
+      <summary class="group__head">Voice modes, listening language, self-test</summary>
+      <h3 class="sheet__sub">3. Voice</h3>
+          <label class="toggle-row" for="speakToggle">
+            <span>
+              <strong>Likh kar bhejo to bhi jawab bolo</strong>
+              <span class="card__meta">Typed chat ka reply bhi awaaz me sunao</span>
+            </span>
+            <input type="checkbox" id="speakToggle" class="switch">
+          </label>
+      
+          <label class="label" for="voiceLangSelect">Bhasha (sunne aur bolne ki)</label>
+          <select class="field" id="voiceLangSelect">
+            <option value="hi-IN">हिंदी (Hindi)</option>
+            <option value="en-IN">English (India)</option>
+            <option value="en-US">English (US)</option>
+            <option value="en-GB">English (UK)</option>
+          </select>
+      
+          <label class="label" for="voicePick">Awaaz</label>
+          <select class="field" id="voicePick">
+            <option value="">Phone ki default awaaz</option>
+          </select>
+      
+          <div class="row row--wrap">
+            <button class="btn btn--small" type="button" id="btnVoiceTest">🔊 Awaaz test karo</button>
+            <button class="btn btn--small" type="button" id="btnVoiceStart">🎙 Voice mode shuru</button>
+          </div>
+          <p class="field-hint">Mic khud khulta hai. Rukna ho to mic ya <em>Chup</em>. iPhone me har message par mic dabana pad sakta hai.</p>
+      
+          
+    </details>
+    <details class="group">
+      <summary class="group__head">Memory, skills, journal, bot, backup</summary>
+      <h3 class="sheet__sub">4. Memory</h3>
+          <div class="status" id="memoryStatus"><span class="status__dot"></span><span id="memoryStatusText">Kuch yaad nahi</span></div>
+          <div class="stack stack--tight" id="memoryList"></div>
+          <div class="row row--wrap">
+            <button class="btn btn--small" type="button" id="btnMemoryRefresh">Refresh</button>
+            <button class="btn btn--small btn--danger" type="button" id="btnMemoryClear">Sab bhool jao</button>
+          </div>
+          <p class="field-hint">Jenni sirf wahi yaad rakhti hai jo tum khud batao — naam, sheher, padhai, pasand. Sab is phone me, key ki tarah.</p>
+      
+          <h3 class="sheet__sub">5. Skills</h3>
+          <p class="field-hint" id="skillsSummary">—</p>
+          <div class="stack stack--tight" id="skillList"></div>
+      
+          <h3 class="sheet__sub">6. Journal — jo chats se seekha</h3>
+          <p class="field-hint" id="journalSummary">Abhi ek bhi chat clear nahi hui.</p>
+          <div class="stack stack--tight" id="insightList"></div>
+          <div class="stack stack--tight" id="episodeList"></div>
+          <div class="row row--wrap">
+            <button class="btn btn--small" type="button" id="btnJournalRefresh">Refresh</button>
+            <button class="btn btn--small btn--danger" type="button" id="btnJournalClear">Journal saaf karo</button>
+          </div>
+          <p class="field-hint">Chat clear karne par Jenni pehle usme se baat aur tarika seekhti hai — phir screen khali karti hai. Yaani chat gaya, seekha nahi gaya.</p>
+      
+          <h3 class="sheet__sub">7. Bot</h3>
+          <label class="toggle-row" for="botToggle">
+            <span>
+              <strong>Screen par floating bot</strong>
+              <span class="card__meta">Kahin bhi khincho, tap karke bolo</span>
+            </span>
+            <input type="checkbox" id="botToggle" class="switch" checked>
+          </label>
+          <p class="field-hint">Pakad kar khincho — kinare se chipak jayega. Tap = bolo.</p>
+      
+          <h3 class="sheet__sub">8. Backup</h3>
+          <div class="row row--wrap">
+            <button class="btn btn--small" type="button" id="btnExport">Export data</button>
+            <button class="btn btn--small" type="button" id="btnImport">Import data</button>
+            <input type="file" id="importFile" accept="application/json" hidden>
+          </div>
+          <p class="field-hint">Key export me nahi jaati.</p>
+        </div>
+      </section>
     </details>
 
-    <h3 class="sheet__sub">3. Voice</h3>
-    <label class="toggle-row" for="speakToggle">
-      <span>
-        <strong>Likh kar bhejo to bhi jawab bolo</strong>
-        <span class="card__meta">Typed chat ka reply bhi awaaz me sunao</span>
-      </span>
-      <input type="checkbox" id="speakToggle" class="switch">
-    </label>
-
-    <label class="label" for="voiceLangSelect">Bhasha (sunne aur bolne ki)</label>
-    <select class="field" id="voiceLangSelect">
-      <option value="hi-IN">हिंदी (Hindi)</option>
-      <option value="en-IN">English (India)</option>
-      <option value="en-US">English (US)</option>
-      <option value="en-GB">English (UK)</option>
-    </select>
-
-    <label class="label" for="voicePick">Awaaz</label>
-    <select class="field" id="voicePick">
-      <option value="">Phone ki default awaaz</option>
-    </select>
-
-    <div class="row row--wrap">
-      <button class="btn btn--small" type="button" id="btnVoiceTest">🔊 Awaaz test karo</button>
-      <button class="btn btn--small" type="button" id="btnVoiceStart">🎙 Voice mode shuru</button>
-    </div>
-    <p class="field-hint">Mic khud khulta hai. Rukna ho to mic ya <em>Chup</em>. iPhone me har message par mic dabana pad sakta hai.</p>
-
-    <h3 class="sheet__sub">4. Memory</h3>
-    <div class="status" id="memoryStatus"><span class="status__dot"></span><span id="memoryStatusText">Kuch yaad nahi</span></div>
-    <div class="stack stack--tight" id="memoryList"></div>
-    <div class="row row--wrap">
-      <button class="btn btn--small" type="button" id="btnMemoryRefresh">Refresh</button>
-      <button class="btn btn--small btn--danger" type="button" id="btnMemoryClear">Sab bhool jao</button>
-    </div>
-    <p class="field-hint">Jenni sirf wahi yaad rakhti hai jo tum khud batao — naam, sheher, padhai, pasand. Sab is phone me, key ki tarah.</p>
-
-    <h3 class="sheet__sub">5. Skills</h3>
-    <p class="field-hint" id="skillsSummary">—</p>
-    <div class="stack stack--tight" id="skillList"></div>
-
-    <h3 class="sheet__sub">6. Journal — jo chats se seekha</h3>
-    <p class="field-hint" id="journalSummary">Abhi ek bhi chat clear nahi hui.</p>
-    <div class="stack stack--tight" id="insightList"></div>
-    <div class="stack stack--tight" id="episodeList"></div>
-    <div class="row row--wrap">
-      <button class="btn btn--small" type="button" id="btnJournalRefresh">Refresh</button>
-      <button class="btn btn--small btn--danger" type="button" id="btnJournalClear">Journal saaf karo</button>
-    </div>
-    <p class="field-hint">Chat clear karne par Jenni pehle usme se baat aur tarika seekhti hai — phir screen khali karti hai. Yaani chat gaya, seekha nahi gaya.</p>
-
-    <h3 class="sheet__sub">7. Bot</h3>
-    <label class="toggle-row" for="botToggle">
-      <span>
-        <strong>Screen par floating bot</strong>
-        <span class="card__meta">Kahin bhi khincho, tap karke bolo</span>
-      </span>
-      <input type="checkbox" id="botToggle" class="switch" checked>
-    </label>
-    <p class="field-hint">Pakad kar khincho — kinare se chipak jayega. Tap = bolo.</p>
-
-    <h3 class="sheet__sub">8. Backup</h3>
-    <div class="row row--wrap">
-      <button class="btn btn--small" type="button" id="btnExport">Export data</button>
-      <button class="btn btn--small" type="button" id="btnImport">Import data</button>
-      <input type="file" id="importFile" accept="application/json" hidden>
-    </div>
-    <p class="field-hint">Key export me nahi jaati.</p>
-  </div>
-</section>
 
 
 <!-- ══════════════════════════════════════════════════════════ FLOATING BOT
@@ -673,6 +697,8 @@
 <script src="./pending.js"></script>
 <script src="./silence.js"></script>
 <script src="./idle.js"></script>
+<script src="./nav.js"></script>
+<script src="./install.js"></script>
 <script src="./toolselect.js"></script>
 <script src="./briefing.js"></script>
 <script src="./app.js"></script>

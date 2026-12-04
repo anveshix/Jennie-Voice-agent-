@@ -375,13 +375,18 @@ code {
 .composer__input::placeholder { color: var(--faint); }
 .composer__btns { display: flex; gap: 6px; flex: 0 0 auto; }
 
-.mic, .send {
+.mic, .send, .plus {
   width: 40px; height: 40px; border-radius: 50%;
   display: grid; place-items: center; cursor: pointer; border: 1px solid var(--line);
-  background: var(--surface-2);
-  transition: transform 0.12s, background 0.2s, border-color 0.2s;
+  background: var(--surface-2); color: var(--muted);
+  transition: transform 0.12s, background 0.2s, border-color 0.2s, color 0.2s;
 }
-.mic svg, .send svg {
+/* Office is a sheet, not a tab: this is its only door, so it has to look like
+   one — quiet, but obviously a button and not decoration. */
+.plus { width: 36px; height: 36px; align-self: center; }
+.plus:hover, .plus:focus-visible { color: var(--fg); border-color: var(--line-strong, var(--line)); }
+.plus:active { transform: scale(0.93); }
+.mic svg, .send svg, .plus svg {
   width: 19px; height: 19px; fill: none; stroke: currentColor;
   stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
 }
@@ -481,6 +486,57 @@ code {
   .chat { padding: 20px 22px 10px; }
   .composer { padding: 10px 22px 12px; }
   .tabs { padding: 8px 22px 12px; }
+}
+
+
+/* ── Setup groups ─────────────────────────────────────────────────────────
+   Setup had eighteen sections in one scroll — a filing cabinet, not settings.
+   Four <details> groups keep every control exactly where it was (nothing was
+   removed; the id check in the test suite proves it) but close what you do not
+   need. The first is open, because a fresh install needs a key. */
+.group {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin: 0 0 10px;
+  overflow: hidden;
+}
+.group__head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 14px; cursor: pointer; list-style: none;
+  font-size: 0.85rem; font-weight: 600; color: var(--fg);
+  background: var(--surface-2);
+  -webkit-tap-highlight-color: transparent;
+}
+.group__head::-webkit-details-marker { display: none; }
+.group__head::after {
+  content: ""; margin-left: auto;
+  width: 7px; height: 7px; border-right: 1.6px solid var(--muted); border-bottom: 1.6px solid var(--muted);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.18s;
+}
+.group[open] > .group__head::after { transform: rotate(-135deg) translateY(-2px); }
+.group[open] > .group__head { border-bottom: 1px solid var(--line); }
+.group > *:not(.group__head) { padding-left: 14px; padding-right: 14px; }
+.group > *:not(.group__head):last-child { padding-bottom: 4px; }
+
+/* ── install offer ────────────────────────────────────────────────────────
+   Sits between the app bar and the chat, takes one row, and is shown at most
+   once (the owner's "baad me" is remembered). It is never shown inside an
+   installed window, where it would be nonsense. */
+.install {
+  display: flex; align-items: center; gap: 10px;
+  margin: 8px 12px 0; padding: 10px 12px;
+  border: 1px solid rgba(46, 230, 168, 0.28);
+  border-radius: 14px;
+  background: rgba(46, 230, 168, 0.07);
+}
+.install__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.install__text strong { font-size: 0.85rem; font-weight: 600; }
+.install__text span { font-size: 0.74rem; color: var(--muted); line-height: 1.35; }
+.install__actions { display: flex; gap: 6px; flex: 0 0 auto; }
+@media (max-width: 380px) {
+  .install { flex-direction: column; align-items: stretch; }
+  .install__actions { justify-content: flex-end; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -657,7 +713,10 @@ code {
 
 /* bottom navigation: five equal targets, labels always visible */
 .bottomnav {
-  display: grid; grid-template-columns: repeat(6, 1fr);
+  /* One column per tab, generated from the bar itself so adding or removing a
+     tab can never leave a dangling empty cell again (this said repeat(6) while
+     the bar had five tabs). */
+  display: grid; grid-template-columns: repeat(var(--tab-count, 5), 1fr);
   gap: 2px;
   padding: 6px 6px calc(8px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);

@@ -284,6 +284,8 @@ async function boot(options = {}) {
   window.eval(fs.readFileSync(path.join(ROOT, 'pending.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'silence.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'idle.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'nav.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'install.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'toolselect.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'briefing.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'));
@@ -319,8 +321,9 @@ function submit(window, text) {
   /* ── mobile shell ──────────────────────────────────────────────────────── */
   b = await boot();
   const navItems = [...b.window.document.querySelectorAll('.tab')];
-  ok(navItems.length === 7, 'bottom navigation has seven items', navItems.map((t) => t.textContent.trim()).join('/'));
+  ok(navItems.length === 5, 'bottom navigation has five items — what a phone bar carries', navItems.map((t) => t.textContent.trim()).join('/'));
   ok(navItems.some((t) => /Intezaar/.test(t.textContent)), 'a tab exists for the queued proposals');
+  ok(!navItems.some((t) => /Office|Setup/.test(t.textContent)), 'Office and Setup are no longer tabs — but both still open (tested below)');
   ok(navItems.every((t) => t.querySelector('svg')), 'every nav item has an icon');
   ok(b.$('appbarTitle') !== null && b.$('brandMeta') !== null, 'app bar shows title and provider');
   ok(b.$('btnDriveQuick') !== null, 'app bar has a Drive shortcut');
@@ -354,8 +357,71 @@ function submit(window, text) {
   b.$('btnDriveSave').click();
   await wait(80);
   ok(JSON.parse(b.window.localStorage.getItem('jenni_drive_v1') || '{}').clientId === '123-abc.apps.googleusercontent.com', 'client id saved');
+
   ok(b.$('driveConnectLink').dataset.action === 'connect', 'with a client id the link becomes a connect action');
   ok(b.$('driveConnectLink').getAttribute('href') === '#connect', 'connect link is an in-page action');
+  b.dom.window.close();
+
+  /* ── losing a tab must not lose a feature ──────────────────────────────── */
+  b = await boot({});
+  b.$('btnComposerPlus').click();
+  await wait(120);
+  ok(b.$('sheet-office').hidden === false, 'Office still opens — from the composer now, not the bar');
+  ok(b.$('offType').value !== '', 'and it is fully wired, not just visible');
+  ok([...b.window.document.querySelectorAll('.tab')].some((t) => t.classList.contains('is-on') && t.dataset.tab === 'chat'), 'an off-tab sheet keeps Chat lit, so the bar never looks lost');
+  b.window.location.hash = '#office';
+  b.$('btnComposerPlus').click();
+  await wait(80);
+  ok(b.$('sheet-office').hidden === false, '#office still opens it directly — old links keep working');
+  b.dom.window.close();
+
+  /* Setup's tab went to the gear that already did the same thing */
+  b = await boot({});
+  b.$('btnOpenSetup').click();
+  await wait(120);
+  ok(b.$('sheet-setup').hidden === false, 'Setup still opens from the app-bar gear');
+  ok(b.$('apiKey') !== null, 'and the form is filled in, not empty');
+  b.window.location.hash = '#setup';
+  b.$('btnOpenSetup').click();
+  await wait(60);
+  ok(b.$('sheet-setup').hidden === false, '#setup still resolves — bookmarks survive the declutter');
+  b.dom.window.close();
+
+  /* ── install: the app can become an app ───────────────────────────────── */
+  b = await boot({});
+  ok(b.$('installBar') !== null, 'an install bar exists in the shell');
+  ok(b.$('installBar').hidden === true, 'it is silent by default — no banner for a browser that cannot install');
+
+  // Android Chrome: the event fires, the bar offers a real button.
+  b = await boot({});
+  const prompt = { defaultPrevented: false, preventDefault() { prompt.defaultPrevented = true; }, prompt() { prompt.asked = true; return Promise.resolve(); }, userChoice: Promise.resolve({ outcome: 'accepted' }) };
+  const ev = new b.window.Event('beforeinstallprompt');
+  Object.assign(ev, { prompt: prompt.prompt, userChoice: prompt.userChoice, preventDefault: prompt.preventDefault.bind(prompt) });
+  b.window.dispatchEvent(ev);
+  await wait(120);
+  ok(b.$('installBar').hidden === false, 'the install offer appears when the browser says it can install');
+  ok(b.$('btnInstallGo').hidden === false, 'and it has a button that does something');
+  ok(/Install karo/.test(b.$('installBody').textContent) || /Home screen/.test(b.$('installBody').textContent), 'it says what installing gets you', b.$('installBody').textContent);
+  b.$('btnInstallGo').click();
+  await wait(150);
+  ok(prompt.asked === true, 'tapping it really calls the browser installer');
+
+  // "Baad me" is remembered, and the bar does not come back.
+  b.$('btnInstallLater').click();
+  await wait(120);
+  ok(b.$('installBar').hidden === true, '"baad me" closes the offer');
+  ok(b.window.localStorage.getItem('jenni_install_dismissed_v1') === '1', 'and the answer is remembered');
+  b.dom.window.close();
+
+  // Same browser, next visit: the dismissal is in localStorage, so seed it.
+  b = await boot({ seed: { jenni_install_dismissed_v1: '1' } });
+  const ev2 = new b.window.Event('beforeinstallprompt');
+  ev2.preventDefault = () => {};
+  ev2.prompt = () => Promise.resolve();
+  ev2.userChoice = Promise.resolve({ outcome: 'accepted' });
+  b.window.dispatchEvent(ev2);
+  await wait(120);
+  ok(b.$('installBar').hidden === true, 'a second visit does not nag after "baad me"');
   b.dom.window.close();
 
   /* ── Intezaar: several proposals become one reviewable list ──────────────── */
@@ -533,7 +599,7 @@ function submit(window, text) {
 
   /* the bot mirrors voice state from any screen */
   b = await boot();
-  b.window.document.querySelector('.tab[data-tab="setup"]').click();
+  b.$('btnOpenSetup').click();
   await wait(80);
   b.$('btnVoiceStart').click();
   await wait(140);
@@ -977,7 +1043,7 @@ function submit(window, text) {
 
   /* it shows in the Setup panel … */
   b.$('memoryList').dataset.x = '';
-  b.window.document.querySelector('[data-tab="setup"]').click();
+  b.$('btnOpenSetup').click();
   await wait(120);
   const panelText = b.$('memoryList').textContent;
   ok(/aarav/i.test(panelText), 'the Memory panel shows the fact', panelText.slice(0, 80));
@@ -1157,7 +1223,7 @@ function submit(window, text) {
       jenni_insights_v1: JSON.stringify([{ id: 'i1', text: 'Chhote jawab pasand hain', kind: 'taste', confidence: 0.6, hits: 1, at: new Date().toISOString() }])
     }
   });
-  b.window.document.querySelector('[data-tab="setup"]').click();
+  b.$('btnOpenSetup').click();
   await wait(150);
   ok(/1 chat se seekha/.test(b.$('journalSummary').textContent), 'the journal panel counts chats', b.$('journalSummary').textContent);
   ok(/Chhote jawab/.test(b.$('insightList').textContent), 'the habit is listed');
@@ -1289,7 +1355,7 @@ function submit(window, text) {
 
   /* ── Office desk ───────────────────────────────────────────────────────── */
   b = await boot();
-  b.window.document.querySelector('.tab[data-tab="office"]').click();
+  b.$('btnComposerPlus').click();
   await wait(150);
   ok(b.$('sheet-office').hidden === false, 'Office tab opens the Office desk');
   ok(b.$('offType').options.length === 8, 'eight document types are offered', String(b.$('offType').options.length));
@@ -1413,7 +1479,7 @@ function submit(window, text) {
   /* self-test runs and reports a score */
   const evalCount = require('../docs/evals.js').CASES.length;
   b = await boot({ script: Array(evalCount).fill('Theek hai.') });
-  b.window.document.querySelector('.tab[data-tab="setup"]').click(); await wait(200);
+  b.$('btnOpenSetup').click(); await wait(200);
   b.$('btnEval').click(); await wait(1500);
   ok(new RegExp('\\d+/' + evalCount + ' sahi').test(b.$('evalResult').textContent), 'the self-test reports a score', b.$('evalResult').textContent);
   ok(JSON.parse(b.window.localStorage.getItem('jenni_evals_v1') || '[]').length === 1, 'self-test history is kept');
@@ -1484,7 +1550,7 @@ function submit(window, text) {
 
   /* settings form normalises and stores the config encrypted-at-rest */
   b = await boot();
-  b.window.document.querySelector('.tab[data-tab="setup"]').click(); await wait(150);
+  b.$('btnOpenSetup').click(); await wait(150);
   b.$('vTtsEngine').value = 'eleven'; b.$('vKey').value = 'K'; b.$('vVoice').value = '';
   b.$('btnVoiceCfgSave').click();
   ok(/adhura/.test(b.$('vResult').textContent) && JSON.parse(b.window.localStorage.getItem('jenni_voicecfg_v1')).tts.engine === 'browser', 'an incomplete engine setup falls back to the phone voice and says so');
@@ -1780,7 +1846,7 @@ function submit(window, text) {
   /* 9. a remembered permission is listed, is revocable, and a tainted turn ignores it */
   const gmailGrant = [{ key: 'gmail_draft:domain:bihar.gov.in', action: 'gmail_draft', scope: 'domain:bihar.gov.in', decision: 'always', uses: 0, made: Date.now(), last: Date.now(), expires: Date.now() + 86400000 }];
   b = await boot({ seed: { jenni_grants_v1: JSON.stringify(gmailGrant) } });
-  b.window.document.querySelector('[data-tab="setup"]').click();
+  b.$('btnOpenSetup').click();
   await wait(300);
   const grantText = b.$('grantList').textContent;
   ok(/bihar\.gov\.in/.test(grantText), 'a remembered grant is listed in plain words', grantText.replace(/\s+/g, ' ').slice(0, 80));
