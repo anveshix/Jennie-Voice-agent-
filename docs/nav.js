@@ -76,5 +76,17 @@
   /** Is this sheet reachable from the bar at all? */
   const isTab = (sheetName) => TABS.some((t) => t.sheet === sheetName);
 
-  return { TABS, OFF_TABS, ALIASES, ids, routes, route, activeTab, isTab };
+  /**
+   * Screens worth resuming on the next launch.
+   *
+   * Only the bar. "Where was I?" has a meaning for a place you *went* (Drafts,
+   * Intezaar, Drive) and none for a tool you opened from the conversation:
+   * leaving Office open, switching tabs and coming back an hour later used to
+   * land straight on the Office sheet, as if the app had forgotten it was a
+   * chat. Chat itself is the default, so it is not "remembered" either.
+   */
+  const RESUMABLE = Object.freeze(['waiting', 'drafts', 'drive']);
+  const resumable = (screen) => RESUMABLE.includes(String(screen || ''));
+
+  return { TABS, OFF_TABS, ALIASES, RESUMABLE, ids, routes, route, activeTab, isTab, resumable };
 });

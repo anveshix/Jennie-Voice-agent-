@@ -143,10 +143,21 @@
     return out;
   }
 
+  /* Storage on a real phone ends up holding things we did not write: a
+     half-finished write, an older build's format, or simply a valid JSON value
+     of the wrong shape ("a string" where a list belongs). Parsing is only half
+     the job — the *shape* has to match the fallback, or every `.forEach()` and
+     `.length` downstream throws, and a throw during boot is a blank screen with
+     no way back in. So: same kind, or the fallback. */
   function readJson(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : fallback;
+      if (!raw) return fallback;
+      const value = JSON.parse(raw);
+      if (fallback === null || fallback === undefined) return value;
+      if (Array.isArray(fallback) !== Array.isArray(value)) return fallback;
+      if (typeof value !== typeof fallback) return fallback;
+      return value;
     } catch (error) {
       return fallback;
     }
@@ -5343,7 +5354,10 @@
     }
     if (state.cfg && state.cfg.apiKey) {
       // read the destination before showApp() paints the default screen
-      const target = routeFromLocation() || localStorage.getItem('jenni_screen') || '';
+      // A link always wins. Otherwise resume the last *tab*, never a sheet that
+      // was opened from the middle of a conversation (see NAV.resumable).
+      const remembered = localStorage.getItem('jenni_screen') || '';
+      const target = routeFromLocation() || (NAV ? (NAV.resumable(remembered) ? remembered : '') : remembered);
       showApp();
       // then land on it — a shared link wins, otherwise resume where they were.
       // openSheet() is called directly: applyRoute() re-reads the hash, which is
@@ -5397,8 +5411,11 @@
     if ($('btnInstallGo')) {
       $('btnInstallGo').addEventListener('click', () => {
         ctl.install().then(({ outcome }) => {
-          if (outcome === 'accepted') { paintInstallBar(ctl.status()); }
-          else paintInstallBar(ctl.status());
+          const info = ctl.status();
+          paintInstallBar(info);
+          // The browser could not actually install (a WebView without a real
+          // prompt). Say the one thing that does work instead of nothing.
+          if (outcome === 'unavailable' && !info.canAsk) toast('Is browser me install nahi hota — Chrome me kholo.', true);
         });
       });
     }

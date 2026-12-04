@@ -137,3 +137,15 @@ test('install: dismiss() remembers the owner said not now', () => {
   assert.equal(I.wasDismissed(w), true);
   assert.equal(c.status().canAsk, false);
 });
+
+test('install: a prompt event with no prompt() resolves instead of throwing', async () => {
+  // Some embedded WebViews fire beforeinstallprompt without a working prompt().
+  // Throwing here happens inside a click handler, which on a phone looks like
+  // a dead button rather than a bug.
+  const w = fakeWin();
+  const c = I.createController(w);
+  const ev = { preventDefault() {}, userChoice: Promise.resolve({ outcome: 'accepted' }) };
+  c.capture(ev);
+  const r = await c.install();          // must not reject
+  assert.equal(r.outcome, 'unavailable');
+});

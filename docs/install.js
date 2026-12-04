@@ -139,6 +139,14 @@
         settled = true;
         const ev = prompt;
         prompt = null;                       // a prompt event can only be used once
+        // A few embedded WebViews fire this event without a working prompt().
+        // Trusting it throws *inside a click handler*, which on a phone looks
+        // like the button is dead rather than like a bug — so check, and fall
+        // back to the "here is how" path instead of throwing.
+        if (typeof ev.prompt !== 'function') {
+          onChange(snapshot());
+          return Promise.resolve({ outcome: 'unavailable' });
+        }
         return Promise.resolve(ev.prompt())
           .then(() => { const choice = ev.userChoice ? ev.userChoice : null; return choice; })
           .then((choice) => {
