@@ -194,7 +194,7 @@
 
   <form class="composer" id="composer">
     <div class="composer__box">
-      <textarea class="composer__input" id="input" rows="1" placeholder="Ya yahan likho…" enterkeyhint="send" autocomplete="off"></textarea>
+      <textarea aria-label="Jenni ko message" class="composer__input" id="input" rows="1" placeholder="Ya yahan likho…" enterkeyhint="send" autocomplete="off"></textarea>
       <div class="composer__btns">
         <button class="plus" type="button" id="btnComposerPlus" aria-label="Office desk — notice, circular, letter" title="Office desk">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -258,7 +258,7 @@
       <button class="btn btn--primary" type="button" id="btnOffMake">Banao</button>
     </div>
     <p class="room-result" id="offResult" role="status" aria-live="polite"></p>
-    <textarea class="field mono" id="offOut" rows="14" spellcheck="false" placeholder="Draft yahan aayega — seedha edit kar sakte ho"></textarea>
+    <textarea aria-label="Draft text — editable" class="field mono" id="offOut" rows="14" spellcheck="false" placeholder="Draft yahan aayega — seedha edit kar sakte ho"></textarea>
     <div class="row row--wrap">
       <button class="btn btn--small" type="button" id="btnOffSave">Save draft</button>
       <button class="btn btn--small" type="button" id="btnOffDocx">Download .docx</button>
@@ -407,7 +407,7 @@
           <select class="field" id="fbProvider">
             <option value="">— koi nahi —</option>
           </select>
-          <input class="field" id="fbKey" type="password" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="spare API key">
+          <input aria-label="Backup provider API key" class="field" id="fbKey" type="password" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="spare API key">
           <div class="row row--wrap">
             <button class="btn" type="button" id="btnFbSave">Save spare key</button>
             <button class="btn btn--ghost" type="button" id="btnFbClear">Remove</button>
@@ -416,7 +416,7 @@
       
           <h3 class="sheet__sub">Notes &amp; tasks</h3>
           <div id="notesList"></div>
-          <input class="field" id="memInput" maxlength="220" placeholder="note, ya  todo: SA1 report Monday">
+          <input aria-label="Nayi note ya task" class="field" id="memInput" maxlength="220" placeholder="note, ya  todo: SA1 report Monday">
           <label class="row"><input type="checkbox" id="remindToggle"> <span>Task reminders (notification)</span></label>
           <p class="room-result" id="remindInfo" role="status"></p>
           <div class="row row--wrap">
@@ -438,16 +438,16 @@
             <button class="btn btn--primary" type="button" id="btnPackAdd">Install</button>
           </div>
           <div id="packList"></div>
-          <input class="field" id="packQuery" placeholder="skills.sh par dhundo (e.g. pdf, testing)">
+          <input aria-label="skills.sh par skill dhundo" class="field" id="packQuery" placeholder="skills.sh par dhundo (e.g. pdf, testing)">
           <button class="btn" type="button" id="btnPackFind">Find skills</button>
           <p class="room-result" id="nmResult" role="status" aria-live="polite"></p>
       
           <h3 class="sheet__sub">Live voice — phone call jaisa (fastest)</h3>
           <p class="field-hint">Gemini 2.5 Flash native audio: ek hi live connection par aap bolte ho, Jenni sunti hai aur bolti hai — aap bolna shuru karo to wo turant ruk jaati hai. Free tier par chalta hai. Key PIN vault me encrypted rehti hai.</p>
           <label class="row"><input type="checkbox" id="liveToggle"> <span>Live voice ON (default: turn-by-turn)</span></label>
-          <input class="field" id="liveKey" type="password" spellcheck="false" autocomplete="off" placeholder="Gemini API key (khali = provider ki Gemini key)">
-          <input class="field mono" id="liveModel" spellcheck="false" autocapitalize="off" placeholder="gemini-2.5-flash-native-audio-preview-12-2025">
-          <input class="field mono" id="liveVoice" spellcheck="false" autocapitalize="off" placeholder="Voice: Zephyr / Puck / Kore / Charon">
+          <input aria-label="Gemini API key (Live voice)" class="field" id="liveKey" type="password" spellcheck="false" autocomplete="off" placeholder="Gemini API key (khali = provider ki Gemini key)">
+          <input aria-label="Gemini Live model" class="field mono" id="liveModel" spellcheck="false" autocapitalize="off" placeholder="gemini-2.5-flash-native-audio-preview-12-2025">
+          <input aria-label="Gemini Live voice" class="field mono" id="liveVoice" spellcheck="false" autocapitalize="off" placeholder="Voice: Zephyr / Puck / Kore / Charon">
           <div class="row row--wrap">
             <button class="btn btn--primary btn--small" type="button" id="btnLiveSave">Save live voice</button>
             <button class="btn btn--small" type="button" id="btnLiveTest">Live test</button>
@@ -462,20 +462,20 @@
             <option value="eleven">ElevenLabs</option>
             <option value="compat">OpenAI-compatible server (Kokoro, Piper, OpenAI, Groq…)</option>
           </select>
-          <input class="field" id="vKey" type="password" autocomplete="off" placeholder="API key (ElevenLabs / server)">
-          <input class="field mono" id="vVoice" spellcheck="false" autocapitalize="off" placeholder="Voice ID (ElevenLabs) ya voice naam (af_bella, alloy…)">
-          <select class="field" id="vVoiceList" hidden></select>
-          <input class="field mono" id="vModel" spellcheck="false" autocapitalize="off" placeholder="Model (khali = default; ElevenLabs: eleven_flash_v2_5)">
-          <input class="field mono" id="vBase" spellcheck="false" autocapitalize="off" placeholder="Server URL https://…/v1 (sirf OpenAI-compatible ke liye)">
+          <input aria-label="Voice engine API key" class="field" id="vKey" type="password" autocomplete="off" placeholder="API key (ElevenLabs / server)">
+          <input aria-label="Voice engine voice ID" class="field mono" id="vVoice" spellcheck="false" autocapitalize="off" placeholder="Voice ID (ElevenLabs) ya voice naam (af_bella, alloy…)">
+          <select aria-label="Available voices" class="field" id="vVoiceList" hidden></select>
+          <input aria-label="Voice engine model" class="field mono" id="vModel" spellcheck="false" autocapitalize="off" placeholder="Model (khali = default; ElevenLabs: eleven_flash_v2_5)">
+          <input aria-label="Voice engine server URL" class="field mono" id="vBase" spellcheck="false" autocapitalize="off" placeholder="Server URL https://…/v1 (sirf OpenAI-compatible ke liye)">
           <label class="label" for="vSttEngine">Sunna (STT)</label>
           <select class="field" id="vSttEngine">
             <option value="default">Browser / Gemini (default)</option>
             <option value="eleven">ElevenLabs Scribe</option>
             <option value="compat">OpenAI-compatible server (Whisper, faster-whisper…)</option>
           </select>
-          <input class="field" id="vSttKey" type="password" autocomplete="off" placeholder="STT key (khali = upar wali key)">
-          <input class="field mono" id="vSttBase" spellcheck="false" autocapitalize="off" placeholder="STT server URL https://…/v1">
-          <input class="field mono" id="vSttModel" spellcheck="false" autocapitalize="off" placeholder="STT model (khali = scribe_v1 / whisper-1)">
+          <input aria-label="Speech-to-text API key" class="field" id="vSttKey" type="password" autocomplete="off" placeholder="STT key (khali = upar wali key)">
+          <input aria-label="Speech-to-text server URL" class="field mono" id="vSttBase" spellcheck="false" autocapitalize="off" placeholder="STT server URL https://…/v1">
+          <input aria-label="Speech-to-text model" class="field mono" id="vSttModel" spellcheck="false" autocapitalize="off" placeholder="STT model (khali = scribe_v1 / whisper-1)">
           <div class="row row--wrap">
             <button class="btn btn--primary btn--small" type="button" id="btnVoiceCfgSave">Save</button>
             <button class="btn btn--small" type="button" id="btnVoicesLoad">Meri ElevenLabs voices</button>
@@ -632,7 +632,7 @@
           <div class="row row--wrap">
             <button class="btn btn--small" type="button" id="btnExport">Export data</button>
             <button class="btn btn--small" type="button" id="btnImport">Import data</button>
-            <input type="file" id="importFile" accept="application/json" hidden>
+            <input aria-label="Backup file chuno" type="file" id="importFile" accept="application/json" hidden>
           </div>
           <p class="field-hint">Key export me nahi jaati.</p>
         </div>

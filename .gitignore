@@ -13,3 +13,6 @@ coverage/
 
 # API Room: runtime provider keys (never commit)
 storage/
+
+# local PR/scratch notes
+.w/

@@ -64,3 +64,18 @@ test('nav: every tab and off-tab id is unique — one door per room', () => {
   const all = N.routes();
   assert.equal(new Set(all).size, all.length);
 });
+
+/* ── resuming: a tool is not a destination ──────────────────────────────── */
+
+test('resume: only tabs are resumed — a sheet opened from chat is not a place you were', () => {
+  // Real bug: opening Office from the composer, switching apps and coming back
+  // landed straight on the Office sheet, as if the app had forgotten it is a chat.
+  assert.equal(N.resumable('office'), false);
+  assert.equal(N.resumable('setup'), false);
+  assert.equal(N.resumable('chat'), false, 'chat is the default, not a memory');
+  for (const t of ['waiting', 'drafts', 'drive']) assert.equal(N.resumable(t), true, t);
+});
+
+test('resume: junk in storage resumes to chat instead of a mystery screen', () => {
+  for (const bad of ['', null, undefined, 'nonsense', 42, {}]) assert.equal(N.resumable(bad), false, String(bad));
+});

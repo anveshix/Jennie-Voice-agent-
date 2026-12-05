@@ -424,6 +424,61 @@ function submit(window, text) {
   ok(b.$('installBar').hidden === true, 'a second visit does not nag after "baad me"');
   b.dom.window.close();
 
+  /* ── storage that holds something we did not write ────────────────────── */
+  /* Every phone ends up here eventually: a half-finished write, an older
+     build's format, or simply valid JSON of the wrong shape. Before this was
+     fixed, "a string" where a list belonged threw inside loadPacks() during
+     boot — a blank screen with no way back in. */
+  const junk = {
+    jenni_packs_v1: '"a string"',
+    jenni_notes_v1: 'null',
+    jenni_memory_v1: '{"not":"a list"}',
+    jenni_pending_v1: '{not json',
+    jenni_approvals_v1: '[[[',
+    jenni_drafts_v1: '42',
+    jenni_screen: 'office'
+  };
+  b = await boot({ seed: junk });
+  ok(b.$('app').hidden === false, 'the app still boots with corrupt storage instead of showing a blank screen');
+  ok(b.$$('.tab').length === 5, 'the bar is intact');
+  b.$('btnOpenSetup').click();
+  await wait(250);
+  ok(b.$('sheet-setup').hidden === false, 'Setup opens with corrupt storage (this threw in paintNotes)');
+  b.$('btnComposerPlus').click();
+  await wait(200);
+  ok(b.$('sheet-office').hidden === false, 'Office opens too');
+  const junkTabs = b.$$('.tab').map((t) => t.textContent.trim()).join('/');
+  ok(!/office/i.test(junkTabs), 'and junk in the stored screen does not resurrect the Office sheet');
+  b.dom.window.close();
+
+  /* ── every field has a name a screen reader can read ──────────────────── */
+  /* Seventeen of them used to rely on the placeholder alone, which a screen
+     reader may skip and which disappears the moment you start typing. */
+  b = await boot({});
+  const d = b.window.document;
+  const unnamed = [...d.querySelectorAll('input,textarea,select')].filter((el) => {
+    if (el.type === 'hidden') return false;
+    if (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')) return false;
+    if (el.id && d.querySelector('label[for="' + el.id + '"]')) return false;
+    return !el.closest('label');
+  });
+  ok(unnamed.length === 0, 'every input has an accessible name, not just a placeholder', unnamed.map((e) => e.id || e.type).join(','));
+  ok(/Jenni ko message/.test(d.getElementById('input').getAttribute('aria-label') || ''), 'the main composer says what it is');
+  b.dom.window.close();
+
+  /* ── a tool sheet is never a destination to resume ────────────────────── */
+  b = await boot({ seed: { jenni_screen: 'office' } });
+  await wait(500);
+  const resumedOffice = !b.$('sheet-office').hidden;
+  ok(!resumedOffice, 'coming back does not land on the Office sheet — Office is a tool, not a place');
+  ok(b.$$('.tab').length === 5, 'and the bar is showing, i.e. we are in chat');
+  b.dom.window.close();
+
+  b = await boot({ seed: { jenni_screen: 'drafts' } });
+  await wait(500);
+  ok(!b.$('sheet-drafts').hidden, 'but a real tab IS resumed — Drafts is where you were');
+  b.dom.window.close();
+
   /* ── Intezaar: several proposals become one reviewable list ──────────────── */
   const seedItem = (id, preview) => JSON.stringify([{ id, name: 'add_task', args: { title: preview }, preview, created: Date.now(), expires: Date.now() + 86400000, status: 'pending' }]);
   b.dom.window.close();
