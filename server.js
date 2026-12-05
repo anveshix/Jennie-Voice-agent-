@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const providers = require('./public/providers.js');
+const { createGateway } = require('./gateway.js');
 const NET = require('./docs/net.js');
 const brain = require('./docs/brain.js');
 const { createConnections, ConnectionError } = require('./connections.js');
@@ -402,7 +403,8 @@ function setSecurityHeaders(res) {
 function accessDenied(req, env) {
   const token = String(env.JENNI_ACCESS_TOKEN || '');
   // behind a reverse proxy the socket is loopback; X-Forwarded-For means it is not really local
-  if (!token || (requestIsLocal(req) && !req.headers['x-forwarded-for'])) return false;
+  if (requestIsLocal(req) && !req.headers['x-forwarded-for']) return false;
+  if (!token) return true;      // fail closed: remote caller, nothing configured to check it against
   const sent = String(req.headers['x-jenni-token'] || '');
   const a = crypto.createHash('sha256').update(sent).digest();
   const b = crypto.createHash('sha256').update(token).digest();
@@ -434,6 +436,7 @@ function createAppServer({ env = process.env, automation = null } = {}) {
   const currentConfig = () => resolveConfig(env);
   const allowAiRequest = createRateLimiter();
   const allowConnector = createRateLimiter({ limit: 20, windowMs: 60_000 });
+  const gateway = createGateway({ env, getConfig: currentConfig, readBody, requestIsLocal, allow: createRateLimiter({ limit: 120, windowMs: 60_000 }) });
   const connections = createConnections({ storageDir: STORAGE_DIR, requestIsLocal });
   const MIME = {
     '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -463,8 +466,9 @@ function createAppServer({ env = process.env, automation = null } = {}) {
     const pathname = getRequestPath(req);
 
     try {
+      if (await gateway.handle(req, res, pathname)) return;
       if (/^\/api\/(chat|transcribe|connections|auto)/.test(pathname) && accessDenied(req, env)) {
-        return jsonResponse(res, 401, { error: { code: 'ACCESS_TOKEN_REQUIRED', message: 'This Jenni server needs an access token.' } });
+        return jsonResponse(res, 401, { error: { code: 'ACCESS_TOKEN_REQUIRED', message: 'This Jenni server needs an access token. Set JENNI_ACCESS_TOKEN in .env and send it as x-jenni-token.' } });
       }
       if (pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) {
         const config = currentConfig();

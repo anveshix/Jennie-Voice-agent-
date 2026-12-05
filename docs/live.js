@@ -44,6 +44,56 @@
     return base + '?key=' + encodeURIComponent(String(apiKey || ''));
   }
 
+  /** Server mode: a one-use ephemeral token (from /gw/live-token) instead of an API key. */
+  function tokenUrl(token, wsBase) {
+    return String(wsBase || WS_BASE.replace('v1beta', 'v1alpha').replace('BidiGenerateContent', 'BidiGenerateContentConstrained')) + '?access_token=' + encodeURIComponent(String(token || ''));
+  }
+
+  /**
+   * OpenAI-style tool spec → Gemini function declaration. Gemini wants UPPERCASE
+   * types and rejects `additionalProperties`; a free-form object has no schema it
+   * accepts, so it travels as JSON text and `parseArgs` turns it back.
+   */
+  function toDeclaration(spec) {
+    const fn = spec.function || spec;
+    const walk = (node) => {
+      if (!node || typeof node !== 'object') return node;
+      const out = {};
+      const type = String(node.type || 'string').toUpperCase();
+      if (type === 'OBJECT' && !node.properties) return { type: 'STRING', description: String(node.description || '') + ' (JSON object, as text)' };
+      out.type = type;
+      if (node.description) out.description = node.description;
+      if (node.enum) out.enum = node.enum;
+      if (node.minimum != null) out.minimum = node.minimum;
+      if (node.maximum != null) out.maximum = node.maximum;
+      if (node.properties) { out.properties = {}; Object.keys(node.properties).forEach((k) => { out.properties[k] = walk(node.properties[k]); }); }
+      if (node.required && node.required.length) out.required = node.required;
+      if (node.items) out.items = walk(node.items);
+      return out;
+    };
+    const params = walk(fn.parameters || { type: 'object', properties: {} });
+    const decl = { name: fn.name, description: fn.description || '' };
+    if (params.properties && Object.keys(params.properties).length) decl.parameters = params;
+    return decl;
+  }
+
+  /** Free-form object arguments arrive as JSON text (see toDeclaration); restore them. */
+  function parseArgs(args, spec) {
+    const props = ((spec && (spec.function || spec).parameters) || {}).properties || {};
+    const out = Object.assign({}, args || {});
+    Object.keys(props).forEach((k) => {
+      if (props[k] && props[k].type === 'object' && !props[k].properties && typeof out[k] === 'string') {
+        try { out[k] = JSON.parse(out[k]); } catch (error) { out[k] = {}; }
+      }
+    });
+    return out;
+  }
+
+  /** Our answer to a toolCall packet. */
+  function toolResponseMessage(results) {
+    return { toolResponse: { functionResponses: (results || []).map((r) => ({ id: r.id, name: r.name, response: { output: String(r.output == null ? '' : r.output) } })) } };
+  }
+
   /**
    * The setup packet: model, audio response, voice, Jenni's instructions, and
    * the interruption behaviour the owner asked for — a spoken word stops her.
@@ -60,6 +110,7 @@
           thinkingConfig: { thinkingBudget: 0 }      // talk now, think later: latency first
         },
         systemInstruction: { parts: [{ text: String(o.instructions || '') }] },
+        ...(Array.isArray(o.tools) && o.tools.length ? { tools: [{ functionDeclarations: o.tools.map(toDeclaration) }] } : {}),
         realtimeInputConfig: {
           automaticActivityDetection: {
             disabled: false,
@@ -113,6 +164,10 @@
 
     if (msg.setupComplete) return { kind: 'ready' };
     if (msg.goAway) return { kind: 'close', reason: 'goAway' };
+    if (msg.toolCall && Array.isArray(msg.toolCall.functionCalls)) {
+      return { kind: 'toolCall', calls: msg.toolCall.functionCalls.map((c) => ({ id: c.id, name: c.name, args: c.args || {} })) };
+    }
+    if (msg.toolCallCancellation) return { kind: 'toolCancel', ids: msg.toolCallCancellation.ids || [] };
 
     const content = msg.serverContent;
     if (content) {
@@ -231,6 +286,10 @@
     OUTPUT_RATE,
     DEFAULT_VOICE,
     url,
+    tokenUrl,
+    toDeclaration,
+    parseArgs,
+    toolResponseMessage,
     setupMessage,
     audioMessage,
     activityMessage,

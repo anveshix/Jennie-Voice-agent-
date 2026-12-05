@@ -45,6 +45,7 @@
     gemini: { label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash', transcribe: '', keyUrl: 'https://aistudio.google.com/app/apikey', modelsUrl: 'https://ai.google.dev/gemini-api/docs/models' },
     openai: { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5.4-mini', transcribe: 'whisper-1', keyUrl: 'https://platform.openai.com/api-keys', modelsUrl: 'https://platform.openai.com/docs/models' },
     openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-oss-120b:free', transcribe: '', keyUrl: 'https://openrouter.ai/keys', modelsUrl: 'https://openrouter.ai/models' },
+    jenni: { label: 'Mera Server (safe)', baseUrl: '', model: 'auto', transcribe: 'server', keyUrl: '', modelsUrl: '', hint: 'Apne Jenni server ka URL (…/gw/v1) aur JENNI_ACCESS_TOKEN daalo. Asli AI key server par rehti hai, phone par nahi.' },
     custom: { label: 'Custom', baseUrl: '', model: '', transcribe: '', keyUrl: '', modelsUrl: '' }
   };
 
@@ -306,6 +307,11 @@
     'gemini-3.8-flash-lite': 'low'
   };
 
+  /** The phone points at the owner's own Jenni server; its "key" is only an access token. */
+  function isJenni(cfg) {
+    return Boolean(cfg && /\/gw\/v1\/?$/.test(String(cfg.baseUrl || '')));
+  }
+
   function isGemini(cfg) {
     return Boolean(cfg && /generativelanguage\.googleapis\.com/i.test(String(cfg.baseUrl || '')));
   }
@@ -546,7 +552,7 @@
     for (const id of order) {
       if (!id || seen.has(id)) continue;
       seen.add(id);
-      if (id === cfg.provider || id === 'custom' || !PRESETS[id]) continue;
+      if (id === cfg.provider || id === 'custom' || id === 'jenni' || !PRESETS[id]) continue;
       const key = extra[id];
       if (!key || String(key).length < 8) continue;
       const preset = PRESETS[id];
@@ -564,7 +570,7 @@
 
   /** Save/remove a spare key for another provider (used when the main one is down). */
   function saveSpareKey(provider, key) {
-    if (!provider || !PRESETS[provider] || provider === 'custom') return null;
+    if (!provider || !PRESETS[provider] || provider === 'custom' || provider === 'jenni') return null;
     const cfg = Object.assign({}, state.cfg || {});
     const keys = Object.assign({}, cfg.fallbackKeys || {});
     const value = String(key || '').trim();
@@ -949,6 +955,8 @@
     const persona = [
       PERSONA.lines.join(' '),
       'Aaj: ' + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) + '.',
+      'Tumhare paas tools hain (Drive files, Calendar, Gmail draft, tasks, documents). Jab kaam bola jaye to pehle tool chalao, phir ek vaakya me batao ki kya hua; jo tool ne nahi kiya wo kabhi mat kaho.',
+      'Bolne wale ke shabd jaise bole waise samjho — Hindi-English mix normal hai. In shabdon ko hamesha sahi likho/samjho: UDISE 20140300204, CBSE, NCERT, SA1, PGT, Dumka, Jharkhand, Principal, Coordinator.',
       'Never ask for or repeat API keys, passwords or personal identifiers.'
     ].join(' ');
     const sections = [{ id: 'persona', priority: 1, text: persona }];
@@ -2424,7 +2432,7 @@
      setup can still have a native-audio voice. */
   function liveKey() {
     const cfg = state.cfg || {};
-    if (isGemini(cfg) && cfg.apiKey) return cfg.apiKey;
+    if ((isGemini(cfg) || isJenni(cfg)) && cfg.apiKey) return cfg.apiKey;
     return String(cfg.liveKey || '').trim();
   }
 
@@ -2474,14 +2482,28 @@
     live.ctx = live.ctx || new Ctx();
     if (live.ctx.state === 'suspended') { try { await live.ctx.resume(); } catch (error) { /* ignore */ } }
 
-    const ws = new WebSocket(LIVE.url(key, 'v1beta'));
+    let wsUrl;
+    if (isJenni(state.cfg)) {
+      // Server mode: ask the server for a one-use Live token; the Gemini key never reaches this phone.
+      try {
+        const res = await fetch(String(state.cfg.baseUrl).replace(/\/v1\/?$/, '/live-token'), { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: '{}' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.token) throw new Error((data.error && data.error.message) || 'Live token nahi mila (' + res.status + ').');
+        wsUrl = LIVE.tokenUrl(data.token, data.wsBase);
+      } catch (error) {
+        live.state = 'off'; paintVoiceUi();
+        throw error;
+      }
+    } else wsUrl = LIVE.url(key, 'v1beta');
+    const ws = new WebSocket(wsUrl);
     live.socket = ws;
 
     ws.onopen = () => {
       ws.send(JSON.stringify(LIVE.setupMessage({
         model: (state.cfg && state.cfg.liveModel) || LIVE.MODELS[0],
         voice: (state.cfg && state.cfg.liveVoice) || LIVE.DEFAULT_VOICE,
-        instructions: liveInstructions()
+        instructions: liveInstructions(),
+        tools: liveToolSpecs()
       })));
     };
 
@@ -2526,11 +2548,35 @@
         paintVoiceUi();
         return;
       }
+      if (packet.kind === 'toolCall') { runLiveTools(ws, packet.calls); return; }
       if (packet.kind === 'close') closeLive('remote');
     };
 
     ws.onerror = () => { /* onclose carries the actionable reason */ };
     ws.onclose = (event) => closeLive(event && event.reason ? event.reason : 'socket');
+  }
+
+  /* Voice that can DO things: the same toolbox (and the same approvals) as typed
+     chat, offered to the Live model as function declarations. */
+  const liveTurn = { tainted: false };
+  function liveToolSpecs() {
+    if (!TOOLS || state.noTools) return [];
+    try { return getToolbox().specs(); } catch (error) { return []; }
+  }
+
+  async function runLiveTools(ws, calls) {
+    const box = getToolbox();
+    const specs = new Map(box.specs().map((sp) => [sp.function.name, sp]));
+    const results = [];
+    for (const call of calls) {
+      const spec = specs.get(call.name);
+      const args = spec ? LIVE.parseArgs(call.args, spec) : call.args;
+      let output;
+      try { output = await box.execute({ id: call.id, function: { name: call.name, arguments: JSON.stringify(args) } }, liveTurn); }
+      catch (error) { output = JSON.stringify({ error: String((error && error.message) || error).slice(0, 200) }); }
+      results.push({ id: call.id, name: call.name, output });
+    }
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify(LIVE.toolResponseMessage(results)));
   }
 
   async function blobText(data) {
@@ -2555,8 +2601,14 @@
         node.connect(live.ctx.destination);
         node.onaudioprocess = (event) => {
           if (!live.socket || live.socket.readyState !== 1 || live.state !== 'live') return;
-          if (voice.speaking) return;      // half-duplex guard when echo cancellation is weak
           const input = event.inputBuffer.getChannelData(0);
+          // While she speaks, send only clearly-louder-than-echo sound (the owner talking
+          // over her). Dropping everything made barge-in impossible: the server never heard it.
+          if (voice.speaking) {
+            let sum = 0;
+            for (let i = 0; i < input.length; i += 1) sum += input[i] * input[i];
+            if (Math.sqrt(sum / input.length) < 0.06) return;
+          }
           const pcm = AUDIO ? AUDIO.resample(input, live.ctx.sampleRate, LIVE.INPUT_RATE) : input;
           live.socket.send(JSON.stringify(LIVE.audioMessage(LIVE.encodeMic(pcm))));
         };
@@ -3663,7 +3715,9 @@
     if ($('model')) $('model').value = preset.model;
     if ($('transcribe')) $('transcribe').value = preset.transcribe;
     paintProvGrid(key);
-    if (preset.keyUrl) setResult('setupResult', 'Key yahan se le sakte ho: ' + preset.keyUrl, 'ok');
+    if (key === 'jenni' && $('baseUrl') && !preset.baseUrl && !/github\.io$/.test(location.hostname) && /^https?:$/.test(location.protocol)) $('baseUrl').value = location.origin + '/gw/v1';
+    if (preset.hint) setResult('setupResult', preset.hint, 'ok');
+    else if (preset.keyUrl) setResult('setupResult', 'Key yahan se le sakte ho: ' + preset.keyUrl, 'ok');
   }
 
   function paintSetupStatus() {
