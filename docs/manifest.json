@@ -1,7 +1,7 @@
 {
-  "name": "Jenni — phone assistant",
+  "name": "Jenni — personal voice agent",
   "short_name": "Jenni",
-  "description": "Chat aur voice assistant jo aapke phone me hi chalta hai. Key sirf is device par rehti hai.",
+  "description": "Aapka personal voice agent: bolo, kaam ho jayega.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -33,7 +33,7 @@
       "purpose": "any"
     },
     {
-      "src": "./icon-512.png",
+      "src": "./icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -41,7 +41,45 @@
   ],
   "dir": "ltr",
   "display_override": [
-    "standalone",
-    "minimal-ui"
+    "fullscreen",
+    "standalone"
+  ],
+  "id": "./",
+  "prefer_related_applications": false,
+  "shortcuts": [
+    {
+      "name": "Voice",
+      "short_name": "Voice",
+      "description": "Bolna shuru karo",
+      "url": "./index.html#voice",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Drafts",
+      "short_name": "Drafts",
+      "url": "./index.html#drafts",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Drive",
+      "short_name": "Drive",
+      "url": "./index.html#drive",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }

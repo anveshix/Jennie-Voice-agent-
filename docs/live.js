@@ -114,10 +114,10 @@
         realtimeInputConfig: {
           automaticActivityDetection: {
             disabled: false,
-            startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+            startOfSpeechSensitivity: 'START_SENSITIVITY_LOW',
             endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
-            prefixPaddingMs: 80,
-            silenceDurationMs: 600
+            prefixPaddingMs: 200,
+            silenceDurationMs: 700
           },
           activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',   // barge-in, server side
           turnCoverage: 'TURN_INCLUDES_ONLY_ACTIVITY'

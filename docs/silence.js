@@ -151,5 +151,27 @@
     return watcher;
   }
 
-  return { decide, classify, createWatcher, LINES, LEVELS, MAX_NUDGES, FILLERS };
+  /**
+   * Is `heard` just the phone's microphone picking up her own voice?
+   * `spoken` is what she said lately: [{ text, endedAt }] (endedAt 0/undefined = still talking).
+   * Right after she stops (tail window) any text made only of words she just said is echo.
+   * Later, only a long, near-complete copy counts — a short reply that merely shares words
+   * with her sentence ("kal ki meeting") is the owner talking.
+   */
+  const words = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}\p{M}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+  function isEcho(heard, spoken, now, { tailMs = 2500, windowMs = 9000 } = {}) {
+    const h = words(heard);
+    if (!h.length) return false;
+    for (const s of spoken || []) {
+      const age = s.endedAt ? now - s.endedAt : 0;
+      if (age > windowMs) continue;
+      const pool = new Set(words(s.text));
+      const hit = h.filter((w) => pool.has(w)).length / h.length;
+      if (age <= tailMs && hit >= 0.85) return true;
+      if (h.length >= 6 && hit >= 0.9) return true;
+    }
+    return false;
+  }
+
+  return { decide, classify, createWatcher, isEcho, LINES, LEVELS, MAX_NUDGES, FILLERS };
 });

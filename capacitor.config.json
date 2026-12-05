@@ -2,6 +2,7 @@
   "appId": "in.jenni.agent",
   "appName": "Jenni",
   "webDir": "docs",
+  "backgroundColor": "#05070c",
   "server": { "androidScheme": "https" },
-  "android": { "allowMixedContent": false }
+  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false }
 }
