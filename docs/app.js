@@ -956,6 +956,7 @@
       'Aaj: ' + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) + '.',
       'Tumhare paas tools hain (Drive files, Calendar, Gmail draft, tasks, documents). Jab kaam bola jaye to pehle tool chalao, phir ek vaakya me batao ki kya hua; jo tool ne nahi kiya wo kabhi mat kaho.',
       'Bolne wale ke shabd jaise bole waise samjho — Hindi-English mix normal hai. In shabdon ko hamesha sahi likho/samjho: UDISE 20140300204, CBSE, NCERT, SA1, PGT, Dumka, Jharkhand, Principal, Coordinator.',
+      'Sirf tab bolo jab bolne wale ne saaf kuch kaha ho. Shor, khaamoshi, apni hi awaaz, ya akela "haan" / "hmm" / "ji" sunai de to kuch mat bolo. Kisi jawab ko "haan" se shuru mat karo aur do jawab lagatar ek hi shabd se shuru mat karo.',
       'Never ask for or repeat API keys, passwords or personal identifiers.'
     ].join(' ');
     const sections = [{ id: 'persona', priority: 1, text: persona }];
@@ -1941,6 +1942,15 @@
   function speak(text) {
     const clean = speakableText(text);
     if (!clean || !voiceEnabled() || (!window.speechSynthesis)) return Promise.resolve(false);
+    // The same short line twice in a row is a loop, not a conversation. Say it once.
+    const sameAs = clean.toLowerCase().replace(/[^\p{L}\p{N}\p{M}\s]/gu, '').trim();
+    if (voice.mode && sameAs.length < 60 && sameAs === voice.lastSaidNorm && now() - (voice.lastSaidAt || 0) < 20000) {
+      resumeListeningAfterSpeech();
+      return Promise.resolve(false);
+    }
+    voice.lastSaidNorm = sameAs; voice.lastSaidAt = now();
+    const logged = { text: clean, endedAt: 0 };
+    voice.spokenLog = (voice.spokenLog || []).concat(logged).slice(-4);
     stopEngines();
     voice.speaking = true;
     voice.saying = clean;
@@ -1950,6 +1960,7 @@
     // A touch quicker and brighter than the phone default (see makeUtterance): a
     // 21-year-old chatting, not a narrator.
     return speakChunk(clean).then((ok) => {
+      logged.endedAt = now();
       voice.speaking = false;
       if (voice.quiet) voice.quiet.setSpeaking(false);   // her sentence is over: count quiet again
       paintVoiceUi(); onSpeakingChanged(false);
@@ -2049,7 +2060,7 @@
     if (!voice.mode || voice.stopping || state.busy) return;
     if (voice.speaking) return;
     if (voice.barge) return;                 // barge-in listener owns the mic
-    scheduleListen(220);
+    scheduleListen(voice.recorderMode ? 1100 : 700);   // let her own voice die out of the room first
   }
 
   function stopSpeaking() {
@@ -2250,6 +2261,7 @@
       paintVoiceUi();
       return;
     }
+    voice.recorderMode = true;
     setTranscript('Bolo… (record ho raha hai)', false);
     voice.listening = true;
     paintVoiceUi();
@@ -2459,6 +2471,7 @@
         noteLiveHealthy();          // real audio down the socket = the setup works
         live.player = live.player || LIVE.createPlayer(live.ctx, packet.rate);
         live.player.play(LIVE.decodePcm(packet.pcm));
+        live.mutedUntil = now() + Math.max(0, (live.player.scheduledUntil - live.ctx.currentTime) * 1000) + 450;
         voice.speaking = true;
         paintVoiceUi();
         return;
@@ -2480,6 +2493,9 @@
         return;
       }
       if (packet.kind === 'turnComplete') {
+        // The server is done generating; the phone may still be playing. Stay "speaking" until it is quiet.
+        const wait = Math.max(0, (live.mutedUntil || 0) - now());
+        if (wait > 0) { setTimeout(() => { if (now() >= (live.mutedUntil || 0)) { voice.speaking = false; paintVoiceUi(); } }, wait + 30); return; }
         voice.speaking = false;
         paintVoiceUi();
         return;
@@ -2540,11 +2556,15 @@
           const input = event.inputBuffer.getChannelData(0);
           // While she speaks, send only clearly-louder-than-echo sound (the owner talking
           // over her). Dropping everything made barge-in impossible: the server never heard it.
-          if (voice.speaking) {
+          if (voice.speaking || now() < (live.mutedUntil || 0)) {
+            // Default: deaf while she talks (a speaker's echo otherwise makes her answer herself).
+            // With "Beech me tokna" on (headphones), only sustained loud speech gets through.
+            if (localStorage.getItem('jenni_live_barge') !== '1') return;
             let sum = 0;
             for (let i = 0; i < input.length; i += 1) sum += input[i] * input[i];
-            if (Math.sqrt(sum / input.length) < 0.06) return;
-          }
+            live.loud = Math.sqrt(sum / input.length) > 0.12 ? (live.loud || 0) + 1 : 0;
+            if (live.loud < 3) return;
+          } else live.loud = 0;
           const pcm = AUDIO ? AUDIO.resample(input, live.ctx.sampleRate, LIVE.INPUT_RATE) : input;
           live.socket.send(JSON.stringify(LIVE.audioMessage(LIVE.encodeMic(pcm))));
         };
@@ -2796,6 +2816,12 @@
     // phone's own speaker, and an echo must never lock the user out.
     if (isStopWord(norm)) {
       stopVoiceMode();
+      return;
+    }
+
+    // Her own voice coming back through the microphone is not the owner talking.
+    if (SILENCE && SILENCE.isEcho(norm, voice.spokenLog, now())) {
+      if (voice.mode) scheduleListen(900);
       return;
     }
 
@@ -3091,6 +3117,10 @@
   function paintVoiceEngineForm() { if (LIVE) paintLiveConfig(); }
   function wireVoiceEngines() {
     const say = (m, k) => setResult('liveResult', m, k);
+    if ($('liveBarge')) {
+      $('liveBarge').checked = localStorage.getItem('jenni_live_barge') === '1';
+      $('liveBarge').addEventListener('change', (ev) => localStorage.setItem('jenni_live_barge', ev.target.checked ? '1' : '0'));
+    }
     if ($('btnLiveSave')) {
       $('btnLiveSave').addEventListener('click', saveLiveConfig);
       $('liveToggle').addEventListener('change', saveLiveConfig);
@@ -3340,6 +3370,10 @@
   }
 
   function requestDriveToken() {
+    if (document.documentElement.classList.contains('is-native')) {
+      // Google refuses its sign-in page inside an embedded WebView (disallowed_useragent).
+      return Promise.reject(new Error('Google sign-in Android app ke andar nahi chalta. Drive/Gmail ke liye Chrome me Jenni kholo (ek baar connect karo) — baaki sab is app me chalta hai.'));
+    }
     return new Promise((resolve, reject) => {
       if (!driveReady()) { reject(new Error('Pehle client ID save karo.')); return; }
       loadGis().then(() => {

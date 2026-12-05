@@ -142,3 +142,15 @@ test('watcher: an unarmed watcher never fires — silence only matters while lis
   assert.equal(w.tick(), 'wait');
   assert.equal(w.state().armed, false);
 });
+
+test('echo: her own words coming back are ignored; a short real reply is not', () => {
+  const S = require('./docs/silence.js');
+  const spoken = [{ text: 'Haan sir, ready hoon. Aap kaam boliye, main kar dungi.', endedAt: 10000 }];
+  assert.equal(S.isEcho('haan sir ready hoon', spoken, 10800), true, 'tail of her greeting');
+  assert.equal(S.isEcho('haan sir', spoken, 11500), true);
+  assert.equal(S.isEcho('kal ka circular dikhao', spoken, 11500), false, 'new words are the owner');
+  assert.equal(S.isEcho('kaam boliye', spoken, 16000), false, 'late and short: treat as the owner talking');
+  assert.equal(S.isEcho('haan sir ready hoon aap kaam boliye main kar dungi', spoken, 16000), true, 'late but a near-complete copy');
+  assert.equal(S.isEcho('haan sir', [{ text: 'Ji sir', endedAt: 1 }], 99999), false, 'old speech does not matter');
+  assert.equal(S.isEcho('', spoken, 10500), false);
+});

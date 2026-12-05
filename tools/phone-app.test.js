@@ -538,8 +538,13 @@ function submit(window, text) {
   ok(b.$('app').classList.contains('is-voice'), 'app enters voice mode');
   ok(b.window.document.querySelector('.tab[data-tab="voice"]').classList.contains('is-on'), 'Voice tab highlighted during voice mode');
   ok(b.tts.spoken.length === 1 && /haan sir/i.test(b.tts.spoken[0].text), 'voice mode greets instantly in "haan sir" style');
+  /* the loop that made her say "haan, haan" forever: the mic hears the tail of her own greeting */
+  const echoCallsBefore = b.calls.length;
+  b.rec.last.say('haan sir ready hoon');
+  await wait(300);
+  ok(b.tts.spoken.length === 1 && b.calls.length === echoCallsBefore, 'her own voice coming back through the mic is ignored (no reply, no model call)');
   b.rec.last.say('Namaste Jenni');
-  await wait(1400);
+  await wait(1800);
   ok(b.tts.spoken.length >= 2, 'answer spoken aloud');
   ok(b.tts.spoken.every((line) => line.text.indexOf('*') === -1), 'markdown stripped before speaking');
   ok(b.rec.starts >= 2, 'mic reopened automatically');
