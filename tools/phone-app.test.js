@@ -288,6 +288,7 @@ async function boot(options = {}) {
   window.eval(fs.readFileSync(path.join(ROOT, 'install.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'toolselect.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'briefing.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(ROOT, 'vocab.js'), 'utf8'));
   window.eval(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'));
   await wait(180);
 
@@ -1914,11 +1915,11 @@ function submit(window, text) {
 
   /* 10. the service worker actually ships the new modules */
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  for (const file of ['approvals.js', 'toolselect.js', 'briefing.js']) {
+  for (const file of ['approvals.js', 'toolselect.js', 'briefing.js', 'vocab.js']) {
     ok(sw.includes("'./" + file + "'"), file + ' is precached (offline still works)');
   }
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const order = ['voices.js', 'approvals.js', 'toolselect.js', 'briefing.js', 'app.js'].map((f) => html.indexOf('./' + f));
+  const order = ['voices.js', 'approvals.js', 'toolselect.js', 'briefing.js', 'vocab.js', 'app.js'].map((f) => html.indexOf('./' + f));
   ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), 'scripts load before app.js, in dependency order');
 
   console.log('\n' + checks + ' checks, ' + (checks - failures) + ' passed' + (failures ? ', ' + failures + ' FAILED' : ''));

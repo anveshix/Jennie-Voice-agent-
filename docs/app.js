@@ -68,7 +68,7 @@
   const BUDGET = window.JENNI_BUDGET;
   const VERIFY = window.JENNI_VERIFY;
   const TOOLS = window.JENNI_TOOLS;
-  const VOCAB = window.JENNI_VOCAB || { PROMPT: '', fix: (t) => t };
+  const VOCAB = window.JENNI_VOCAB || { PROMPT: '', TERMS: [], fix: (t) => t };
   const GOOGLE = window.JENNI_GOOGLE;
   const AUDIO = window.JENNI_AUDIO;
   const VOICES = window.JENNI_VOICES;
