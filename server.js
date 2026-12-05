@@ -435,18 +435,28 @@ function createAppServer({ env = process.env, automation = null } = {}) {
   const allowAiRequest = createRateLimiter();
   const allowConnector = createRateLimiter({ limit: 20, windowMs: 60_000 });
   const connections = createConnections({ storageDir: STORAGE_DIR, requestIsLocal });
-  const files = {
-    '/': ['app.html', 'text/html; charset=utf-8'],
-    '/app.html': ['app.html', 'text/html; charset=utf-8'],
-    '/index.html': ['app.html', 'text/html; charset=utf-8'],
-    '/public/app.css': ['public/app.css', 'text/css; charset=utf-8'],
-    '/public/app.js': ['public/app.js', 'text/javascript; charset=utf-8'],
-    '/public/providers.js': ['public/providers.js', 'text/javascript; charset=utf-8'],
-    '/README.md': ['README.md', 'text/markdown; charset=utf-8'],
-    '/manifest.json': ['manifest.json', 'application/manifest+json; charset=utf-8'],
-    '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
-    '/auto': ['public/auto.html', 'text/html; charset=utf-8']
+  const MIME = {
+    '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png'
   };
+  const PWA_DIR = path.join(ROOT, 'docs');
+  // One UI: the phone PWA in docs/. The server adds the gateway, automation and /auto.
+  const files = new Proxy({}, {
+    has: (_, p) => typeof p === 'string' && (p === '/auto' || staticTarget(p) !== null),
+    get: (_, p) => {
+      if (p === '/auto') return ['public/auto.html', MIME['.html']];
+      const t = staticTarget(p);
+      return t ? [path.relative(ROOT, t), MIME[path.extname(t)]] : undefined;
+    }
+  });
+  function staticTarget(p) {
+    let rel;
+    try { rel = p === '/' ? 'index.html' : decodeURIComponent(p).replace(/^\/+/, ''); } catch (e) { return null; }
+    if (!MIME[path.extname(rel)]) return null;
+    const full = path.resolve(PWA_DIR, rel);
+    if (!full.startsWith(PWA_DIR + path.sep)) return null;
+    return fs.existsSync(full) ? full : null;
+  }
 
   const server = http.createServer(async (req, res) => {
     setSecurityHeaders(res);
@@ -742,7 +752,7 @@ function createAppServer({ env = process.env, automation = null } = {}) {
         res.writeHead(200, {
           'Content-Type': contentType,
           'Content-Length': content.length,
-          'Cache-Control': pathname === '/sw.js' ? 'no-cache' : 'no-cache'
+          'Cache-Control': 'no-cache'
         });
         return req.method === 'HEAD' ? res.end() : res.end(content);
       }

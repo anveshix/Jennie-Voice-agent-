@@ -1225,6 +1225,12 @@
     },
     async calendar_events({ days }) { const ev = await googleClient().events(days || 1, now()); return ev.length ? ev.map((e) => `${e.start} — ${e.title}${e.where ? ' @ ' + e.where : ''}`).join('\n') : 'No events.'; },
     async gmail_search({ query, max }) { const m = await googleClient().searchMail(query, max || 5); return m.length ? m.map((x) => `From: ${x.from} | ${x.subject} | ${x.date}\n${x.snippet}`).join('\n---\n') : 'No messages.'; },
+    async drive_search({ query, folder, max }) { const r = await googleClient().searchFiles(query, folder, max || 8); return r.length ? r.map((f) => `${f.name} | ${f.modified} | id=${f.id}`).join('\n') : 'Koi file nahi mili.'; },
+    async drive_read({ id, offset }) {
+      const r = await googleClient().readFile(String(id), offset || 0, 5200);
+      if (!r.readable) return `${r.name}: ${r.note} ${r.link}`;
+      return `${r.name} (${r.offset}-${r.offset + r.text.length} of ${r.total} chars${r.more ? '; more: call again with offset=' + (r.offset + r.text.length) : ''})\n${r.text}`;
+    },
     async gmail_draft(a) { await googleClient().createDraft(a); return 'Draft saved in Gmail (not sent).'; },
     async calendar_create_event(a) { const r = await googleClient().createEvent(a); return 'Event created.' + (r.link ? ' ' + r.link : ''); },
     async delegate_nevermind({ request }) {
