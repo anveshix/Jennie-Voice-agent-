@@ -98,85 +98,62 @@ button closes a sheet before it leaves the app.
 
 Step-by-step Hindi walkthrough: [`Phone-Setup-Hindi.md`](./Phone-Setup-Hindi.md).
 
-The Node app in the repository root is unchanged: `app.html` is the page `npm start`
-serves, and the root `index.html` now only redirects Pages visitors to `docs/`.
+The root `index.html` only redirects Pages visitors to `docs/`.
 
-## Run it locally
+## Architecture (one UI, two ways to run it)
 
-1. Install Node.js 20 or newer.
-2. Copy `.env.example` to `.env`.
-3. Edit `.env` and set `AI_API_KEY` to a key from the provider you want to use. Keep the key in `.env` on the server; never paste it into `index.html` or browser code.
-4. Set `AI_BASE_URL` and `AI_MODEL` for that provider. The defaults target the OpenAI-compatible API format.
-5. Run:
+| Mode | Where the AI key lives | Good for |
+|---|---|---|
+| **Phone only** — GitHub Pages / any static host | In the phone's browser (encrypted if you set a PIN) | Trying it in 2 minutes |
+| **Server mode** — `npm start` on a PC / Raspberry Pi / VPS | **On the server only.** The phone holds a revocable access token | Daily use, always-on automation, Telegram, scheduler |
 
-   ```sh
-   npm start
-   ```
+The UI is always `docs/` (the PWA). `server.js` serves it, adds the **gateway**
+(`gateway.js`), the always-on automation (`automation/`, see [`AUTOMATION.md`](./AUTOMATION.md))
+and the approvals page `/auto`.
 
-6. Open <http://localhost:3000>, choose a local PIN for the convenience lock, then chat or tap the microphone. Microphone access requires localhost or HTTPS and browser permission.
+### Server mode in 5 steps
 
-No package installation is required. Check the server-side integration with `npm test`.
+1. Node.js 20+. `cp .env.example .env`.
+2. Set `AI_BASE_URL` / `AI_API_KEY` / `AI_MODEL` (Gemini: `https://generativelanguage.googleapis.com/v1beta/openai`),
+   plus `GEMINI_API_KEY` (for Live voice) and a long random `JENNI_ACCESS_TOKEN`.
+3. `npm start` (or `docker compose up -d`) behind HTTPS (Caddy / Cloudflare Tunnel) — the mic and PWA install need HTTPS.
+4. On the phone open the server URL → Setup → provider **Mera Server (safe)** → paste the token as the key.
+5. Add to Home screen.
 
-### Local model option
+The gateway (all `POST`, token required for any non-local caller; **no token configured = closed**, never open):
 
-An OpenAI-compatible local server can be used without an API key. For example, set `AI_BASE_URL` to the local server's `/v1` endpoint and `AI_MODEL` to a model it serves. The app allows unencrypted HTTP only for loopback hostnames such as `localhost` and `127.0.0.1`; remote provider URLs must use HTTPS.
+| Path | What it does |
+|---|---|
+| `/gw/v1/chat/completions` | OpenAI-compatible chat, streaming supported; server adds the key, forces the model, caps `max_tokens` |
+| `/gw/v1/audio/transcriptions` | Speech-to-text; server forces the transcription model |
+| `/gw/live-token` | Mints a one-use, 30-minute Gemini Live token, so full-duplex voice works without the key reaching the phone |
+
+If the phone UI is hosted elsewhere (e.g. Pages), list its origin in `JENNI_ALLOWED_ORIGINS`.
+
+### Voice that can act
+
+In Live mode Jenni has the same tools as typed chat — Drive search/read, Calendar, Gmail draft,
+tasks, memory, documents — and the same approval rules (external actions ask, anything done after
+reading mail/web asks). Barge-in works: speak over her and she stops.
+
+### Google Drive: reading your existing files
+
+Setup → **Calendar + Gmail + Drive** switch → Connect. This adds `drive.readonly`, so Jenni can
+search and read your *existing* files — Docs, Sheets, Slides, `.docx`, `.txt/.md/.csv` — and the
+three school folders by name: `01_Academic_Lesson_Plans_&_NCERT_Notes` (`academic`),
+`02_Official_Letters_&_CBSE_Compliance` (`letters`), `03_SA1_Result_Diagnostics_&_Remediation`
+(`results`). Scanned PDFs/images are not readable (a link is returned). Aadhaar-like numbers,
+phone numbers and e-mail addresses are masked before any file text reaches the model (S5).
 
 ### Speech
 
-Jenni uses the browser's SpeechRecognition API when available. Browser speech recognition may be processed by a browser or operating-system speech service; its privacy behavior depends on that implementation. If SpeechRecognition is unavailable, Jenni can record audio in the browser and send it to the configured `AI_TRANSCRIPTION_MODEL` endpoint, provided that your chosen provider supports the OpenAI-compatible transcription endpoint. That recording is sent to the configured provider for transcription and is not stored by Jenni's server. Set `AI_TRANSCRIPTION_MODEL=` to disable this fallback.
+Order of preference: Gemini Live (native audio) → provider transcription (Whisper, with a school
+vocabulary prompt) → Gemini audio-through-chat → the browser's SpeechRecognition. Acronyms the
+recogniser mangles ("यू डाइस", "सीबीएसई", "SA one") are repaired by `docs/vocab.js`.
 
-## API Room (add a key from the browser)
+### Tests
 
-Once the server is running you can add a provider key from the app itself — no file editing:
-
-1. Open <http://localhost:3000>, unlock, then click the status pill (or **AI setup & privacy**).
-2. Pick a preset (OpenAI, Groq, Google Gemini, OpenRouter, Ollama, or Custom).
-3. Paste the key, check the model name, press **Save settings**.
-4. Press **Test connection** — you get the model, latency, and whether voice transcription is on.
-
-### Where the key goes
-
-- Written by the server to `storage/settings.json` with mode `600`, inside a `storage/` folder that
-  is **git-ignored**. It is never written to the browser, `localStorage`, or `index.html`.
-- Saving is only accepted from the same machine (`127.0.0.1`). A phone on your Wi-Fi can **use** the
-  saved key but cannot replace it, and can never read it back — `/api/settings` returns only a
-  "key is set" flag.
-- A key saved in the API Room takes priority over `.env` and applies immediately, without a restart.
-  **Remove saved key** deletes the file and falls back to `.env`.
-
-### Endpoints
-
-| Method | Path | Purpose |
-|---|---|---|
-| `GET` | `/api/health` | Safe status: configured, model, voice, source (`env` or `room`) |
-| `GET` | `/api/settings` | Same status plus `savedAt` and `canEdit` (local only) |
-| `POST` | `/api/settings` | Save provider settings — loopback requests only |
-| `DELETE` | `/api/settings` | Delete the saved key — loopback requests only |
-| `POST` | `/api/settings/test` | One small real request to the provider; reports ok/error and ms |
-| `GET` | `/api/providers` | Provider presets used by the form |
-
-### Using it from your phone
-
-1. Run `npm start` on the computer, then open `http://<computer-ip>:3000` on the phone (same Wi-Fi).
-   The computer's firewall must allow port 3000.
-2. Chat works over plain HTTP on your LAN. **Microphone and PWA install need a secure context** —
-   `localhost` counts as secure, a LAN IP does not. Either use `chrome://flags/#unsafely-treat-insecure-origin-as-secure`
-   for testing, or put the server behind HTTPS (see below).
-3. Install it: Android Chrome → ⋮ → *Install app*; iPhone Safari → Share → *Add to Home Screen*.
-   The service worker caches the shell so the UI opens even with a flaky connection.
-4. Keys can only be saved from the computer itself — open the room there once, then use the phone.
-
-### Interface
-
-The UI is hand-written CSS plus one small script; it needs no build step and no CDN:
-
-- `index.html` — page structure (lock screen, conversation, workspace rail, drawers)
-- `public/app.css` — design tokens, glass panels, orb motion, responsive layout
-- `public/app.js` — local workspace, speech, and calls to `/api/*`
-- `server.js` — also serves those two files, so the app works offline behind the local server
-
-Motion (orb pulses, aurora drift, staged reveals) is pure CSS and turns off automatically
-when the OS requests reduced motion. Icons are inline SVG, so nothing depends on an emoji font.
+`npm install` (once, for `jsdom`, dev only) then `npm test`. CI runs the same on every push.
 
 ## Send & save elsewhere (three independent options)
 
@@ -371,7 +348,7 @@ in the browser (`docs/agent.js`, plain localStorage, no server):
 framework — 181k lines of Python, a CLI and a desktop shell. Jenni is the opposite shape: one
 static PWA on a phone, no server. So the **patterns** were ported, not the code. Full ledger,
 including what was deliberately left out, is in
-[`docs/OPENJARVIS-NOTES.md`](docs/OPENJARVIS-NOTES.md).
+[`notes/OPENJARVIS-NOTES.md`](notes/OPENJARVIS-NOTES.md).
 
 - **Permission memory, scoped by the actual argument** (`docs/approvals.js`). One "always allow"
   covers *one narrow thing* — a mail **domain**, an event **title** word — never "this tool

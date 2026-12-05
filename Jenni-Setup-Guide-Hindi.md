@@ -1,7 +1,6 @@
 # Jenni AI Server — "Cannot reach AI server" का पूरा हल (एक-एक स्टेप)
 
 > तारीख: 16 नवंबर 2026 · प्रोजेक्ट: `Jennie-Voice-agent-`
-> पूरा रंगीन PDF: `Jenni-Setup-Guide-Hindi.pdf`
 
 ## सिर्फ mobile है? (Node.js / terminal नहीं) — सबसे आसान रास्ता
 

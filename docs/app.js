@@ -68,6 +68,7 @@
   const BUDGET = window.JENNI_BUDGET;
   const VERIFY = window.JENNI_VERIFY;
   const TOOLS = window.JENNI_TOOLS;
+  const VOCAB = window.JENNI_VOCAB || { PROMPT: '', fix: (t) => t };
   const GOOGLE = window.JENNI_GOOGLE;
   const AUDIO = window.JENNI_AUDIO;
   const VOICES = window.JENNI_VOICES;
@@ -2370,7 +2371,7 @@
     if (wav.seconds < 0.4) return '';
     const lang = voice.lang.startsWith('hi') ? 'Hindi / Hinglish' : 'English';
     const text = await callProvider([{ role: 'user', content: [
-      { type: 'text', text: `Transcribe this audio exactly as spoken (${lang}). Keep the speaker's own language, and Roman letters if they spoke Hinglish. Output only the transcript. If there is no clear speech, output exactly: [silence]` },
+      { type: 'text', text: `Transcribe this audio exactly as spoken (${lang}). Keep the speaker's own language, and Roman letters if they spoke Hinglish. Spell these terms exactly when heard: ${VOCAB.TERMS.join(', ')}. Output only the transcript. If there is no clear speech, output exactly: [silence]` },
       { type: 'input_audio', input_audio: { data: wav.base64, format: wav.format } }
     ] }], { maxTokens: 300, temperature: 0 });
     const out = String(text).trim();
@@ -2396,6 +2397,7 @@
     form.append('file', blob, 'voice.webm');
     form.append('model', cfg.transcribe);
     form.append('language', voice.lang.split('-')[0]);
+    if (VOCAB.PROMPT) form.append('prompt', VOCAB.PROMPT);
     const response = await fetch(cfg.baseUrl + '/audio/transcriptions', {
       method: 'POST',
       headers: { Authorization: `Bearer ${cfg.apiKey}` },
@@ -2852,7 +2854,7 @@
      always read aloud and then the mic opens again. Repeat guesses from the
      recogniser are ignored so a stray echo cannot send the same thing twice. */
   async function handleVoiceInput(rawText) {
-    const text = String(rawText || '').trim();
+    const text = VOCAB.fix(String(rawText || '').trim());
     if (!text) return;
     const norm = text.toLowerCase().replace(/[^\p{L}\p{N}\p{M}\s]/gu, '').trim();
     if (!norm) return;

@@ -1,0 +1,7 @@
+{
+  "appId": "in.jenni.agent",
+  "appName": "Jenni",
+  "webDir": "docs",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false }
+}
