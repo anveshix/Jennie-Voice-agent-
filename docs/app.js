@@ -28,7 +28,6 @@
     evals: 'jenni_evals_v1',       // self-test history
     autonomy: 'jenni_autonomy_v1', // ask | smart | auto
     backup: 'jenni_backup_v1',     // last Drive backup info
-    voicecfg: 'jenni_voicecfg_v1', // chosen speaking/listening engines + their keys (encrypted with the PIN)
     school: 'jenni_school_v1', // letterhead profile for the Office desk
     notes: 'jenni_notes_v1',   // owner notes + tasks (brain.js)
     dk: 'jenni_dk_v1',         // salt for the data key (not secret)
@@ -45,6 +44,7 @@
     gemini: { label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash', transcribe: '', keyUrl: 'https://aistudio.google.com/app/apikey', modelsUrl: 'https://ai.google.dev/gemini-api/docs/models' },
     openai: { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5.4-mini', transcribe: 'whisper-1', keyUrl: 'https://platform.openai.com/api-keys', modelsUrl: 'https://platform.openai.com/docs/models' },
     openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-oss-120b:free', transcribe: '', keyUrl: 'https://openrouter.ai/keys', modelsUrl: 'https://openrouter.ai/models' },
+    jenni: { label: 'Mera Server (safe)', baseUrl: '', model: 'auto', transcribe: 'server', keyUrl: '', modelsUrl: '', hint: 'Apne Jenni server ka URL (…/gw/v1) aur JENNI_ACCESS_TOKEN daalo. Asli AI key server par rehti hai, phone par nahi.' },
     custom: { label: 'Custom', baseUrl: '', model: '', transcribe: '', keyUrl: '', modelsUrl: '' }
   };
 
@@ -67,9 +67,9 @@
   const BUDGET = window.JENNI_BUDGET;
   const VERIFY = window.JENNI_VERIFY;
   const TOOLS = window.JENNI_TOOLS;
+  const VOCAB = window.JENNI_VOCAB || { PROMPT: '', TERMS: [], fix: (t) => t };
   const GOOGLE = window.JENNI_GOOGLE;
   const AUDIO = window.JENNI_AUDIO;
-  const VOICES = window.JENNI_VOICES;
   const APPROVALS = window.JENNI_APPROVALS;
   const TOOLSELECT = window.JENNI_TOOLSELECT;
   const BRIEFING = window.JENNI_BRIEFING;
@@ -89,7 +89,7 @@
   /* Long-term memory and learned skills. Both are plain localStorage data, so
      they show up in the UI, survive reloads and vanish on "Erase everything".
      Declared after AGENT, which they depend on. */
-  const SECURE_KEYS = [LS.chat, LS.drafts, LS.notes, LS.school, LS.voicecfg, LS.wins, LS.activity, LS.summary, LS.actions, LS.evals, LS.memory, LS.skills, LS.episodes, LS.insights];
+  const SECURE_KEYS = [LS.chat, LS.drafts, LS.notes, LS.school, LS.wins, LS.activity, LS.summary, LS.actions, LS.evals, LS.memory, LS.skills, LS.episodes, LS.insights];
   const vault = new Map();          // decrypted JSON strings while unlocked
   const vaultQueue = {};            // per-key write chain (keeps writes in order)
   const secureStore = {
@@ -305,6 +305,11 @@
     'gemini-3.8-flash': 'low',
     'gemini-3.8-flash-lite': 'low'
   };
+
+  /** The phone points at the owner's own Jenni server; its "key" is only an access token. */
+  function isJenni(cfg) {
+    return Boolean(cfg && /\/gw\/v1\/?$/.test(String(cfg.baseUrl || '')));
+  }
 
   function isGemini(cfg) {
     return Boolean(cfg && /generativelanguage\.googleapis\.com/i.test(String(cfg.baseUrl || '')));
@@ -546,7 +551,7 @@
     for (const id of order) {
       if (!id || seen.has(id)) continue;
       seen.add(id);
-      if (id === cfg.provider || id === 'custom' || !PRESETS[id]) continue;
+      if (id === cfg.provider || id === 'custom' || id === 'jenni' || !PRESETS[id]) continue;
       const key = extra[id];
       if (!key || String(key).length < 8) continue;
       const preset = PRESETS[id];
@@ -564,7 +569,7 @@
 
   /** Save/remove a spare key for another provider (used when the main one is down). */
   function saveSpareKey(provider, key) {
-    if (!provider || !PRESETS[provider] || provider === 'custom') return null;
+    if (!provider || !PRESETS[provider] || provider === 'custom' || provider === 'jenni') return null;
     const cfg = Object.assign({}, state.cfg || {});
     const keys = Object.assign({}, cfg.fallbackKeys || {});
     const value = String(key || '').trim();
@@ -949,6 +954,8 @@
     const persona = [
       PERSONA.lines.join(' '),
       'Aaj: ' + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) + '.',
+      'Tumhare paas tools hain (Drive files, Calendar, Gmail draft, tasks, documents). Jab kaam bola jaye to pehle tool chalao, phir ek vaakya me batao ki kya hua; jo tool ne nahi kiya wo kabhi mat kaho.',
+      'Bolne wale ke shabd jaise bole waise samjho — Hindi-English mix normal hai. In shabdon ko hamesha sahi likho/samjho: UDISE 20140300204, CBSE, NCERT, SA1, PGT, Dumka, Jharkhand, Principal, Coordinator.',
       'Never ask for or repeat API keys, passwords or personal identifiers.'
     ].join(' ');
     const sections = [{ id: 'persona', priority: 1, text: persona }];
@@ -1225,6 +1232,12 @@
     },
     async calendar_events({ days }) { const ev = await googleClient().events(days || 1, now()); return ev.length ? ev.map((e) => `${e.start} — ${e.title}${e.where ? ' @ ' + e.where : ''}`).join('\n') : 'No events.'; },
     async gmail_search({ query, max }) { const m = await googleClient().searchMail(query, max || 5); return m.length ? m.map((x) => `From: ${x.from} | ${x.subject} | ${x.date}\n${x.snippet}`).join('\n---\n') : 'No messages.'; },
+    async drive_search({ query, folder, max }) { const r = await googleClient().searchFiles(query, folder, max || 8); return r.length ? r.map((f) => `${f.name} | ${f.modified} | id=${f.id}`).join('\n') : 'Koi file nahi mili.'; },
+    async drive_read({ id, offset }) {
+      const r = await googleClient().readFile(String(id), offset || 0, 5200);
+      if (!r.readable) return `${r.name}: ${r.note} ${r.link}`;
+      return `${r.name} (${r.offset}-${r.offset + r.text.length} of ${r.total} chars${r.more ? '; more: call again with offset=' + (r.offset + r.text.length) : ''})\n${r.text}`;
+    },
     async gmail_draft(a) { await googleClient().createDraft(a); return 'Draft saved in Gmail (not sent).'; },
     async calendar_create_event(a) { const r = await googleClient().createEvent(a); return 'Event created.' + (r.link ? ' ' + r.link : ''); },
     async delegate_nevermind({ request }) {
@@ -1854,48 +1867,9 @@
   }
 
 
-  /* ── voice engines: browser (default), ElevenLabs, or any OpenAI-compatible server ── */
-  const loadVoiceCfg = () => (VOICES ? VOICES.normalizeConfig(secGet(LS.voicecfg, {})) : { tts: { engine: 'browser' }, stt: { engine: 'default' } });
-  let extPlayer = null;
-
-  /* Backend policy (voices.js chooseTts/chooseStt, after OpenJarvis's
-     speech/_tts_discovery.py): preferred engine first, then a local-first list,
-     and an engine that failed once is not retried this session. */
-  const voiceTried = { tts: new Set(), stt: new Set() };
-
-  function externalTts() {
-    if (!VOICES || voice.extFailed) return null;
-    const pick = VOICES.chooseTts ? VOICES.chooseTts(loadVoiceCfg(), voiceTried.tts) : null;
-    if (pick && pick.engine === 'browser') return null;
-    const tts = pick ? VOICES.createTts(pick.cfg) : VOICES.createTts(loadVoiceCfg().tts);
-    if (!tts) return null;
-    extPlayer = extPlayer || VOICES.createPlayer({});
-    return { tts, player: extPlayer };
-  }
-  function externalStt() {
-    if (!VOICES || voice.sttFailed) return null;
-    const c = loadVoiceCfg();
-    if (VOICES.chooseStt) {
-      const pick = VOICES.chooseStt(c, voiceTried.stt);
-      if (!pick || pick.engine === 'default') return null;
-      return VOICES.createStt(pick.cfg, c.tts);
-    }
-    return VOICES.createStt(c.stt, c.tts);
-  }
   function stopEngines() {
     if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
-    if (extPlayer) extPlayer.stop();
   }
-  /* Autoplay policies: one silent clip during a tap lets later sentences play. */
-  function unlockAudio() {
-    if (!AUDIO || !externalTts() || typeof Audio === 'undefined') return;
-    try {
-      const wav = AUDIO.encodeWav(new Float32Array(160), 16000);
-      const a = new Audio(URL.createObjectURL(new Blob([wav], { type: 'audio/wav' })));
-      const p = a.play(); if (p && p.catch) p.catch(() => {});
-    } catch (e) { /* not available */ }
-  }
-
   function browserChunk(clean) {
     return new Promise((resolve) => {
       if (!window.speechSynthesis) { resolve(false); return; }
@@ -1907,23 +1881,7 @@
     });
   }
 
-  /* One sentence, through whichever engine is chosen. A failing paid/remote
-     engine never leaves her silent: it explains once and the phone voice takes over. */
-  function speakChunk(clean) {
-    const ext = externalTts();
-    if (!ext) return browserChunk(clean);
-    return new Promise((resolve) => {
-      ext.player.enqueue(ext.tts.synth(clean), {
-        onEnd: (error) => {
-          if (!error) { resolve(true); return; }
-          if (!voice.extFailed) toast(error.message + ' — phone ki awaaz par laut rahi hoon', true);
-          voice.extFailed = true;
-          voiceTried.tts.add(ext.tts.engine);      // never re-try the same failing engine this session
-          ext.player.whenIdle().then(() => browserChunk(clean)).then(resolve);
-        }
-      });
-    });
-  }
+  const speakChunk = (clean) => browserChunk(clean);
 
   function makeUtterance(clean) {
     const utterance = new SpeechSynthesisUtterance(clean);
@@ -1944,7 +1902,7 @@
     const settle = () => { if (closed && pendingCount === 0 && waiter) { const w = waiter; waiter = null; w(); } };
     function say(raw) {
       const clean = speakableText(raw);
-      if (!clean || !voiceEnabled() || (!window.speechSynthesis && !externalTts())) return;
+      if (!clean || !voiceEnabled() || (!window.speechSynthesis)) return;
       pendingCount += 1; spokenCount += 1;
       voice.speaking = true; voice.saying = (voice.saying + ' ' + clean).slice(-1200); paintVoiceUi(); onSpeakingChanged(true);
       const end = () => { pendingCount -= 1; if (pendingCount <= 0) { voice.speaking = false; paintVoiceUi(); onSpeakingChanged(false); } settle(); };
@@ -1982,7 +1940,7 @@
 
   function speak(text) {
     const clean = speakableText(text);
-    if (!clean || !voiceEnabled() || (!window.speechSynthesis && !externalTts())) return Promise.resolve(false);
+    if (!clean || !voiceEnabled() || (!window.speechSynthesis)) return Promise.resolve(false);
     stopEngines();
     voice.speaking = true;
     voice.saying = clean;
@@ -2187,7 +2145,7 @@
   function listenOnce() {
     if (!voice.mode || voice.speaking || state.busy) return;
     const Ctor = speechRecognitionCtor();
-    if (!Ctor || externalStt()) { fallbackRecording(); return; }
+    if (!Ctor) { fallbackRecording(); return; }
     try {
       if (!voice.recognition) voice.recognition = buildRecognition();
       voice.recognition.lang = voice.lang;
@@ -2356,7 +2314,7 @@
     if (wav.seconds < 0.4) return '';
     const lang = voice.lang.startsWith('hi') ? 'Hindi / Hinglish' : 'English';
     const text = await callProvider([{ role: 'user', content: [
-      { type: 'text', text: `Transcribe this audio exactly as spoken (${lang}). Keep the speaker's own language, and Roman letters if they spoke Hinglish. Output only the transcript. If there is no clear speech, output exactly: [silence]` },
+      { type: 'text', text: `Transcribe this audio exactly as spoken (${lang}). Keep the speaker's own language, and Roman letters if they spoke Hinglish. Spell these terms exactly when heard: ${VOCAB.TERMS.join(', ')}. Output only the transcript. If there is no clear speech, output exactly: [silence]` },
       { type: 'input_audio', input_audio: { data: wav.base64, format: wav.format } }
     ] }], { maxTokens: 300, temperature: 0 });
     const out = String(text).trim();
@@ -2365,15 +2323,6 @@
 
   async function transcribeWithProvider(blob) {
     const cfg = state.cfg;
-    const ext = externalStt();
-    if (ext) {
-      try { return await ext.transcribe(blob, { lang: voice.lang }); }
-      catch (error) {
-        voiceTried.stt.add(ext.engine);
-        voice.sttFailed = true;
-        throw new Error(error.message + ' — ab default sunne wala tareeka chalega.');
-      }
-    }
     if (cfg && (cfg.transcribe === 'chat' || (!cfg.transcribe && isGemini(cfg)))) return transcribeViaChat(blob);
     if (!cfg || !cfg.transcribe) {
       throw new Error('Voice samajhne ke liye "Voice-to-text model" Setup me bharna hoga (jaise whisper-1).');
@@ -2382,6 +2331,7 @@
     form.append('file', blob, 'voice.webm');
     form.append('model', cfg.transcribe);
     form.append('language', voice.lang.split('-')[0]);
+    if (VOCAB.PROMPT) form.append('prompt', VOCAB.PROMPT);
     const response = await fetch(cfg.baseUrl + '/audio/transcriptions', {
       method: 'POST',
       headers: { Authorization: `Bearer ${cfg.apiKey}` },
@@ -2418,7 +2368,7 @@
      setup can still have a native-audio voice. */
   function liveKey() {
     const cfg = state.cfg || {};
-    if (isGemini(cfg) && cfg.apiKey) return cfg.apiKey;
+    if ((isGemini(cfg) || isJenni(cfg)) && cfg.apiKey) return cfg.apiKey;
     return String(cfg.liveKey || '').trim();
   }
 
@@ -2468,14 +2418,28 @@
     live.ctx = live.ctx || new Ctx();
     if (live.ctx.state === 'suspended') { try { await live.ctx.resume(); } catch (error) { /* ignore */ } }
 
-    const ws = new WebSocket(LIVE.url(key, 'v1beta'));
+    let wsUrl;
+    if (isJenni(state.cfg)) {
+      // Server mode: ask the server for a one-use Live token; the Gemini key never reaches this phone.
+      try {
+        const res = await fetch(String(state.cfg.baseUrl).replace(/\/v1\/?$/, '/live-token'), { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: '{}' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.token) throw new Error((data.error && data.error.message) || 'Live token nahi mila (' + res.status + ').');
+        wsUrl = LIVE.tokenUrl(data.token, data.wsBase);
+      } catch (error) {
+        live.state = 'off'; paintVoiceUi();
+        throw error;
+      }
+    } else wsUrl = LIVE.url(key, 'v1beta');
+    const ws = new WebSocket(wsUrl);
     live.socket = ws;
 
     ws.onopen = () => {
       ws.send(JSON.stringify(LIVE.setupMessage({
         model: (state.cfg && state.cfg.liveModel) || LIVE.MODELS[0],
         voice: (state.cfg && state.cfg.liveVoice) || LIVE.DEFAULT_VOICE,
-        instructions: liveInstructions()
+        instructions: liveInstructions(),
+        tools: liveToolSpecs()
       })));
     };
 
@@ -2520,11 +2484,35 @@
         paintVoiceUi();
         return;
       }
+      if (packet.kind === 'toolCall') { runLiveTools(ws, packet.calls); return; }
       if (packet.kind === 'close') closeLive('remote');
     };
 
     ws.onerror = () => { /* onclose carries the actionable reason */ };
     ws.onclose = (event) => closeLive(event && event.reason ? event.reason : 'socket');
+  }
+
+  /* Voice that can DO things: the same toolbox (and the same approvals) as typed
+     chat, offered to the Live model as function declarations. */
+  const liveTurn = { tainted: false };
+  function liveToolSpecs() {
+    if (!TOOLS || state.noTools) return [];
+    try { return getToolbox().specs(); } catch (error) { return []; }
+  }
+
+  async function runLiveTools(ws, calls) {
+    const box = getToolbox();
+    const specs = new Map(box.specs().map((sp) => [sp.function.name, sp]));
+    const results = [];
+    for (const call of calls) {
+      const spec = specs.get(call.name);
+      const args = spec ? LIVE.parseArgs(call.args, spec) : call.args;
+      let output;
+      try { output = await box.execute({ id: call.id, function: { name: call.name, arguments: JSON.stringify(args) } }, liveTurn); }
+      catch (error) { output = JSON.stringify({ error: String((error && error.message) || error).slice(0, 200) }); }
+      results.push({ id: call.id, name: call.name, output });
+    }
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify(LIVE.toolResponseMessage(results)));
   }
 
   async function blobText(data) {
@@ -2549,8 +2537,14 @@
         node.connect(live.ctx.destination);
         node.onaudioprocess = (event) => {
           if (!live.socket || live.socket.readyState !== 1 || live.state !== 'live') return;
-          if (voice.speaking) return;      // half-duplex guard when echo cancellation is weak
           const input = event.inputBuffer.getChannelData(0);
+          // While she speaks, send only clearly-louder-than-echo sound (the owner talking
+          // over her). Dropping everything made barge-in impossible: the server never heard it.
+          if (voice.speaking) {
+            let sum = 0;
+            for (let i = 0; i < input.length; i += 1) sum += input[i] * input[i];
+            if (Math.sqrt(sum / input.length) < 0.06) return;
+          }
           const pcm = AUDIO ? AUDIO.resample(input, live.ctx.sampleRate, LIVE.INPUT_RATE) : input;
           live.socket.send(JSON.stringify(LIVE.audioMessage(LIVE.encodeMic(pcm))));
         };
@@ -2710,7 +2704,6 @@
     }
     stopWake();
     stopSpeaking();
-    unlockAudio();
     voice.mode = true;
     voice.lastHandled = '';
     quietStart();                    // arm the silence ladder for this session
@@ -2794,7 +2787,7 @@
      always read aloud and then the mic opens again. Repeat guesses from the
      recogniser are ignored so a stray echo cannot send the same thing twice. */
   async function handleVoiceInput(rawText) {
-    const text = String(rawText || '').trim();
+    const text = VOCAB.fix(String(rawText || '').trim());
     if (!text) return;
     const norm = text.toLowerCase().replace(/[^\p{L}\p{N}\p{M}\s]/gu, '').trim();
     if (!norm) return;
@@ -3095,30 +3088,9 @@
 
 
   /* ── Setup: choose how Jenni speaks and listens ─────────────────────────── */
-  function paintVoiceEngineForm() {
-    if (!$('vTtsEngine')) return;
-    if (LIVE) paintLiveConfig();
-    const c = loadVoiceCfg();
-    $('vTtsEngine').value = c.tts.engine; $('vKey').value = c.tts.key; $('vVoice').value = c.tts.voice;
-    $('vModel').value = c.tts.model; $('vBase').value = c.tts.base;
-    $('vSttEngine').value = c.stt.engine; $('vSttKey').value = c.stt.key; $('vSttBase').value = c.stt.base; $('vSttModel').value = c.stt.model;
-  }
+  function paintVoiceEngineForm() { if (LIVE) paintLiveConfig(); }
   function wireVoiceEngines() {
-    if (!$('vTtsEngine') || !VOICES) return;
-    paintVoiceEngineForm();
-    const say = (m, k) => setResult('vResult', m, k);
-    $('btnVoiceCfgSave').addEventListener('click', () => {
-      const raw = {
-        tts: { engine: $('vTtsEngine').value, key: $('vKey').value, voice: $('vVoice').value, model: $('vModel').value, base: $('vBase').value },
-        stt: { engine: $('vSttEngine').value, key: $('vSttKey').value, base: $('vSttBase').value, model: $('vSttModel').value }
-      };
-      const norm = VOICES.normalizeConfig(raw);
-      secSet(LS.voicecfg, norm);
-      voice.extFailed = false; voice.sttFailed = false;
-      const downgraded = (raw.tts.engine !== norm.tts.engine) || (raw.stt.engine !== norm.stt.engine);
-      say(downgraded ? 'Save hua, par kuch adhura tha (key/voice/https URL) — wahan phone ki awaaz rakhi hai.' : 'Save ho gaya. "Awaaz test" dabao.', downgraded ? 'error' : 'ok');
-      paintVoiceEngineForm();
-    });
+    const say = (m, k) => setResult('liveResult', m, k);
     if ($('btnLiveSave')) {
       $('btnLiveSave').addEventListener('click', saveLiveConfig);
       $('liveToggle').addEventListener('change', saveLiveConfig);
@@ -3142,26 +3114,6 @@
         }
       });
     }
-    $('btnVoicesLoad').addEventListener('click', async () => {
-      try {
-        say('Voices la rahi hoon…', 'busy');
-        const list = await VOICES.listElevenVoices($('vKey').value);
-        const sel = $('vVoiceList'); sel.textContent = '';
-        list.forEach((v) => { const o = document.createElement('option'); o.value = v.id; o.textContent = v.name + (v.hint ? ' (' + v.hint + ')' : ''); sel.appendChild(o); });
-        sel.hidden = !list.length;
-        if (list.length) $('vVoice').value = list[0].id;
-        say(list.length + ' voices mili — list se chuno, phir Save.', 'ok');
-      } catch (e) { say(e.message, 'error'); }
-    });
-    $('vVoiceList').addEventListener('change', (ev) => { $('vVoice').value = ev.target.value; });
-    $('btnVoiceCfgTest').addEventListener('click', async () => {
-      voice.extFailed = false;
-      if (!externalTts()) { say('Pehle engine, key aur voice bhar ke Save karo — abhi phone ki awaaz chalegi.', 'error'); speakSample(); return; }
-      unlockAudio();
-      say('Bol rahi hoon…', 'busy');
-      await speak('Namaste, main Jenni hoon. Ye meri nayi awaaz hai.');
-      say(voice.extFailed ? 'Ye engine chala nahi — upar ka sandesh dekho.' : 'Theek lagi? Isi se bolegi.', voice.extFailed ? 'error' : 'ok');
-    });
   }
 
   /* ── Office desk ───────────────────────────────────────────────────────── */
@@ -3657,7 +3609,9 @@
     if ($('model')) $('model').value = preset.model;
     if ($('transcribe')) $('transcribe').value = preset.transcribe;
     paintProvGrid(key);
-    if (preset.keyUrl) setResult('setupResult', 'Key yahan se le sakte ho: ' + preset.keyUrl, 'ok');
+    if (key === 'jenni' && $('baseUrl') && !preset.baseUrl && !/github\.io$/.test(location.hostname) && /^https?:$/.test(location.protocol)) $('baseUrl').value = location.origin + '/gw/v1';
+    if (preset.hint) setResult('setupResult', preset.hint, 'ok');
+    else if (preset.keyUrl) setResult('setupResult', 'Key yahan se le sakte ho: ' + preset.keyUrl, 'ok');
   }
 
   function paintSetupStatus() {
@@ -5037,7 +4991,6 @@
        ask for, not a place you go. Same sheet, same ids, one new door. */
     if ($('btnComposerPlus')) {
       $('btnComposerPlus').addEventListener('click', () => {
-        unlockAudio();
         openSheet('office');
       });
     }

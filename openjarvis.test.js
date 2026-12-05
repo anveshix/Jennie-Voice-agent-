@@ -4,7 +4,6 @@
  *   approvals.js   permission memory with narrowed scopes
  *   toolselect.js  send only the tools a turn needs
  *   briefing.js    a day summary written to be heard
- *   voices.js      local-first backend policy with session memory
  */
 const test = require('node:test');
 const assert = require('node:assert');
@@ -12,7 +11,6 @@ const assert = require('node:assert');
 const A = require('./docs/approvals.js');
 const TS = require('./docs/toolselect.js');
 const B = require('./docs/briefing.js');
-const V = require('./docs/voices.js');
 const T = require('./docs/tools.js');
 
 /* ── approvals: scope, tier, revocation ─────────────────────────────────── */
@@ -240,38 +238,3 @@ test('briefing: auto-speak only once a day, never at night, never when voice is 
   assert.equal(B.shouldSpeak({ now, voiceOn: false }), false);
 });
 
-/* ── backend policy: local first, remember a failure ───────────────────── */
-
-test('voices: preferred engine wins; a failed engine is not retried in the same session', () => {
-  const cfg = V.normalizeConfig({ tts: { engine: 'eleven', key: 'k', voice: 'v' } });
-  assert.equal(V.chooseTts(cfg, new Set()).engine, 'eleven');
-  assert.equal(V.chooseTts(cfg, new Set(['eleven'])).engine, 'browser', 'falls back to the free engine');
-});
-
-test('voices: a compat server without a voice gets that backend\'s default, not another backend\'s id', () => {
-  // normalizeConfig refuses to enable a compat server with no voice at all
-  // (a caller must not accidentally POST to an endpoint with an empty voice),
-  // so the default is applied by chooseTts on the engine it actually selects.
-  const raw = { tts: { engine: 'compat', base: 'http://localhost:8880/v1', voice: '', key: '', model: '' } };
-  const pick = V.chooseTts(raw, new Set());
-  assert.equal(pick.engine, 'compat');
-  assert.equal(pick.cfg.voice, 'alloy');
-
-  const withVoice = V.normalizeConfig({ tts: { engine: 'compat', base: 'http://localhost:8880/v1', voice: 'af_bella' } });
-  assert.equal(V.chooseTts(withVoice, new Set()).cfg.voice, 'af_bella', 'the owner\'s choice is kept');
-
-  // a voice id from one backend is never carried to another
-  const elevenThenCompat = V.chooseTts(V.normalizeConfig({ tts: { engine: 'compat', base: 'http://localhost:8880/v1', voice: '21m00Tcm4TlvDq8ikWAM' } }), new Set(['eleven']));
-  assert.equal(elevenThenCompat.engine, 'compat');
-  assert.equal(elevenThenCompat.cfg.voice, '21m00Tcm4TlvDq8ikWAM');
-});
-
-test('voices: STT policy falls back to the browser recogniser, never to an unconfigured endpoint', () => {
-  assert.equal(V.chooseStt(V.normalizeConfig({}), new Set()).engine, 'default');
-  const eleven = V.normalizeConfig({ tts: { engine: 'eleven', key: 'k', voice: 'v' }, stt: { engine: 'eleven' } });
-  assert.equal(V.chooseStt(eleven, new Set()).engine, 'eleven');
-  assert.equal(V.chooseStt(eleven, new Set(['eleven'])).engine, 'default');
-  const local = V.normalizeConfig({ stt: { engine: 'compat', base: 'http://localhost:8000/v1' } });
-  assert.equal(V.chooseStt(local, new Set()).engine, 'compat');
-  assert.equal(V.chooseStt(V.normalizeConfig({ stt: { engine: 'compat', base: 'http://192.168.1.9/v1' } }), new Set()).engine, 'default', 'LAN URLs are refused');
-});
