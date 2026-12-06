@@ -200,10 +200,11 @@
   }());
 
   /* ── state ─────────────────────────────────────────────────────────────── */
+  try { localStorage.removeItem(LS.chat); } catch (error) { /* private mode */ }
   const state = {
     cfg: readJson(LS.config, null),
     drafts: readJson(LS.drafts, []),
-    chat: readJson(LS.chat, []),
+    chat: [],            // every launch starts clean: no old conversation is shown
     notes: readJson(LS.notes, []),
     drive: readJson(LS.drive, { clientId: '' }),
     driveToken: readJson(LS.driveToken, null),
@@ -240,7 +241,7 @@
     const model = String(input.model || '').trim();
     if (!model) errors.push('Model ka naam chahiye.');
     const apiKey = String(input.apiKey || '').trim();
-    if (!apiKey) errors.push('API key chahiye.');
+    if (!apiKey) errors.push('API key required.');
     else if (apiKey.length < 8) errors.push('API key bahut chhoti lag rahi hai.');
     else if (/\s/.test(apiKey)) errors.push('API key me space nahi hota.');
     return { ok: errors.length === 0, errors, value: { baseUrl, model, apiKey, transcribe: String(input.transcribe || '').trim(), provider: input.provider || 'custom' } };
@@ -1503,7 +1504,7 @@
     if (dot) {
       dot.className = 'brand__dot' + (kind === 'ok' ? ' is-ok' : kind === 'busy' ? ' is-busy' : kind === 'error' ? ' is-error' : '');
     }
-    if (meta) meta.textContent = text || 'ready';
+    if (meta) meta.textContent = String(text || 'Ready').split(' · ')[0];
     if (foot) {
       foot.className = 'composer__foot' + (kind === 'busy' ? ' is-busy' : kind === 'error' ? ' is-error' : '');
       foot.textContent = kind === 'busy' ? 'Jenni soch rahi hai…' : kind === 'error' ? 'Kuch galat hua — neeche dekho' : 'Ready';
@@ -3628,7 +3629,7 @@
     grid.innerHTML = Object.entries(PRESETS).map(([key, preset]) => `
       <button class="prov${key === active ? ' is-on' : ''}" type="button" data-preset="${key}">
         <strong>${escapeHtml(preset.label)}</strong>
-        <span>${escapeHtml(preset.keyUrl ? 'key chahiye' : 'khud bharo')}</span>
+        <span>${escapeHtml(preset.keyUrl ? 'API key' : 'Manual')}</span>
       </button>`).join('');
     grid.querySelectorAll('[data-preset]').forEach((button) => {
       button.addEventListener('click', () => applyPreset(button.dataset.preset));
@@ -4499,7 +4500,7 @@
     startX: 0,
     startY: 0,
     offsetY: 0,
-    hidden: false
+    hidden: true
   };
 
   const BOT_KEY = 'jenni_bot_v1';
@@ -4509,7 +4510,7 @@
       const saved = JSON.parse(localStorage.getItem(BOT_KEY) || '{}');
       if (saved.side === 'left' || saved.side === 'right') bot.side = saved.side;
       if (Number.isFinite(saved.y)) bot.y = saved.y;
-      bot.hidden = Boolean(saved.hidden);
+      bot.hidden = saved.hidden !== false;      // the floating face is opt-in now
     } catch (error) { /* defaults are fine */ }
   }
 
@@ -5052,9 +5053,6 @@
     window.addEventListener('hashchange', () => applyRoute({ silent: true }));
     document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheets));
 
-    $('suggestions').querySelectorAll('button').forEach((button) => {
-      button.addEventListener('click', () => send(button.textContent));
-    });
 
     /* setup */
     $('btnRevealKey').addEventListener('click', () => {
@@ -5352,7 +5350,6 @@
       if (target && target !== 'chat') setTimeout(() => openSheet(target, { silent: true }), 80);
       else rememberScreen('chat');
       startAutoLock();
-      if (!security.enabled) setTimeout(() => toast('PIN lock lagao — Setup → Security'), 1600);
     } else {
       state.pendingProvider = 'groq';
       document.querySelector('#gateBody [data-provider="groq"]').classList.add('is-on');

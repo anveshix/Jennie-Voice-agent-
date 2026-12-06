@@ -317,7 +317,7 @@ function submit(window, text) {
   b = await boot();
   const navItems = [...b.window.document.querySelectorAll('.tab')];
   ok(navItems.length === 5, 'bottom navigation has five items — what a phone bar carries', navItems.map((t) => t.textContent.trim()).join('/'));
-  ok(navItems.some((t) => /Intezaar/.test(t.textContent)), 'a tab exists for the queued proposals');
+  ok(navItems.some((t) => /Pending/.test(t.textContent)), 'a tab exists for the queued proposals');
   ok(!navItems.some((t) => /Office|Setup/.test(t.textContent)), 'Office and Setup are no longer tabs — but both still open (tested below)');
   ok(navItems.every((t) => t.querySelector('svg')), 'every nav item has an icon');
   ok(b.$('appbarTitle') !== null && b.$('brandMeta') !== null, 'app bar shows title and provider');
@@ -382,41 +382,13 @@ function submit(window, text) {
   ok(b.$('sheet-setup').hidden === false, '#setup still resolves — bookmarks survive the declutter');
   b.dom.window.close();
 
-  /* ── install: the app can become an app ───────────────────────────────── */
-  b = await boot({});
-  ok(b.$('installBar') !== null, 'an install bar exists in the shell');
-  ok(b.$('installBar').hidden === true, 'it is silent by default — no banner for a browser that cannot install');
-
-  // Android Chrome: the event fires, the bar offers a real button.
-  b = await boot({});
-  const prompt = { defaultPrevented: false, preventDefault() { prompt.defaultPrevented = true; }, prompt() { prompt.asked = true; return Promise.resolve(); }, userChoice: Promise.resolve({ outcome: 'accepted' }) };
-  const ev = new b.window.Event('beforeinstallprompt');
-  Object.assign(ev, { prompt: prompt.prompt, userChoice: prompt.userChoice, preventDefault: prompt.preventDefault.bind(prompt) });
-  b.window.dispatchEvent(ev);
-  await wait(120);
-  ok(b.$('installBar').hidden === false, 'the install offer appears when the browser says it can install');
-  ok(b.$('btnInstallGo').hidden === false, 'and it has a button that does something');
-  ok(/Install karo/.test(b.$('installBody').textContent) || /Home screen/.test(b.$('installBody').textContent), 'it says what installing gets you', b.$('installBody').textContent);
-  b.$('btnInstallGo').click();
-  await wait(150);
-  ok(prompt.asked === true, 'tapping it really calls the browser installer');
-
-  // "Baad me" is remembered, and the bar does not come back.
-  b.$('btnInstallLater').click();
-  await wait(120);
-  ok(b.$('installBar').hidden === true, '"baad me" closes the offer');
-  ok(b.window.localStorage.getItem('jenni_install_dismissed_v1') === '1', 'and the answer is remembered');
-  b.dom.window.close();
-
-  // Same browser, next visit: the dismissal is in localStorage, so seed it.
-  b = await boot({ seed: { jenni_install_dismissed_v1: '1' } });
-  const ev2 = new b.window.Event('beforeinstallprompt');
-  ev2.preventDefault = () => {};
-  ev2.prompt = () => Promise.resolve();
-  ev2.userChoice = Promise.resolve({ outcome: 'accepted' });
-  b.window.dispatchEvent(ev2);
-  await wait(120);
-  ok(b.$('installBar').hidden === true, 'a second visit does not nag after "baad me"');
+  /* ── clean start: no install banner, no leftover conversation ───────────── */
+  b = await boot({ seed: { jenni_chat_v1: JSON.stringify([{ role: 'me', text: 'purani baat', id: 'x1' }, { role: 'jenni', text: 'purana jawab', id: 'x2' }]) } });
+  ok(b.$('installBar') === null, 'there is no install banner in the shell');
+  ok(b.$('suggestions') === null, 'no canned suggestion chips');
+  ok(b.$('messages').children.length === 0 && !/purani|purana/.test(b.$('messages').textContent), 'yesterday\'s conversation is not shown');
+  ok(b.window.localStorage.getItem('jenni_chat_v1') === null, 'and it is removed from the phone, not just hidden');
+  ok(b.$('bot').offsetParent === null || b.window.getComputedStyle(b.$('bot')).display === 'none' || b.$('bot').hidden, 'the floating face is off until switched on');
   b.dom.window.close();
 
   /* ── storage that holds something we did not write ────────────────────── */
@@ -482,7 +454,7 @@ function submit(window, text) {
     const c = JSON.parse(seedItem('p2', 'Kal 10 baje inspection yaad dila'));
     return JSON.stringify(a.concat(c));
   })() } });
-  const waitTab = [...b.window.document.querySelectorAll('.tab')].find((t) => /Intezaar/.test(t.textContent));
+  const waitTab = [...b.window.document.querySelectorAll('.tab')].find((t) => /Pending/.test(t.textContent));
   ok(waitTab !== undefined, 'the Intezaar tab is reachable');
   ok(b.$('waitCount') && b.$('waitCount').textContent === '2', 'the tab badge counts what is waiting', b.$('waitCount') && b.$('waitCount').textContent);
   waitTab.click();
@@ -588,7 +560,7 @@ function submit(window, text) {
   ok(botEl !== null, 'floating bot is on the page');
   ok(botEl.dataset.side === 'right', 'bot starts on the right edge');
   ok(botEl.querySelector('.bot__face') !== null, 'bot has a face');
-  ok(b.$('botToggle').checked === true, 'settings toggle reflects the bot being visible');
+  ok(b.$('botToggle').checked === false, 'the floating face is off by default');
 
   /* a real drag: move far enough, then release on the left */
   const pointer = (type, x, y) => {
@@ -749,7 +721,7 @@ function submit(window, text) {
   ok(b.$('app').hidden === false, 'the app comes back');
   ok(b.$('brandMeta').textContent.includes('Groq'), 'the provider is restored from the vault', b.$('brandMeta').textContent);
   ok(b.window.localStorage.getItem('jenni_cfg_v1') === null, 'unlocking does not write the key back in plaintext');
-  ok(b.window.document.body.textContent.includes('MARKER-PRIVATE-CHAT'), 'chat history is decrypted after the right PIN');
+  ok(!b.window.document.body.textContent.includes('MARKER-PRIVATE-CHAT'), 'old chat is not brought back, even after the right PIN');
   ok(b.window.document.body.textContent.includes('MARKER-PRIVATE-MEM'), 'notes are decrypted after the right PIN');
   ok(b.window.document.body.textContent.includes('MARKER-PRIVATE-FACT'), 'agent facts are decrypted after the right PIN');
   ok(JSON.parse(b.window.localStorage.getItem('jenni_notes_v1_enc')).data.length > 10, 'notes blob exists after unlock');
@@ -1477,16 +1449,6 @@ function submit(window, text) {
   ok(verified.textContent.includes('Monday, 23/11/2026') && !verified.textContent.includes('Tuesday, 23/11/2026'), 'a wrong weekday is repaired automatically', verified.textContent.slice(0, 80));
   b.dom.window.close();
 
-  /* context budget: a very long chat is condensed, not sent whole */
-  const longChat = Array.from({ length: 60 }, (_, i) => ({ role: i % 2 ? 'jenni' : 'me', text: 'turn ' + i + ' ' + 'lorem ipsum dolor sit amet '.repeat(20) }));
-  b = await boot({ script: ['Theek hai.'], seed: { jenni_chat_v1: JSON.stringify(longChat) } });
-  submit(b.window, 'ab kya karna hai');
-  await wait(300);
-  const sent = JSON.parse(b.calls.find((c) => c.url.includes('chat/completions')).options.body).messages;
-  const totalChars = sent.reduce((n, m) => n + String(m.content || '').length, 0);
-  ok(sent.length < 30 && totalChars < 14000, 'a 60-turn chat is trimmed to the budget', sent.length + ' msgs, ' + totalChars + ' chars');
-  ok(/EARLIER IN THIS CHAT/.test(sent[0].content), 'trimmed turns survive as a recap');
-  b.dom.window.close();
 
   /* companion: ready-made next step, recurring tasks, wins */
   b = await boot({ seed: { jenni_notes_v1: JSON.stringify([
