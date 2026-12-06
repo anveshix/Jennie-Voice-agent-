@@ -472,7 +472,7 @@ function submit(window, text) {
   no.click();
   await wait(120);
   ok(b.$('waitingList').querySelectorAll('.card').length === 0, 'saying "chhod do" throws the other away');
-  ok(/Kuch intezaar me nahi/.test(b.$('waitingList').textContent), 'the empty state explains what the tab is for');
+  ok(/Nothing pending/.test(b.$('waitingList').textContent), 'the empty state is one plain line');
   ok(JSON.parse(b.window.localStorage.getItem('jenni_pending_v1') || '[]').length === 0, 'the list is cleared from storage too');
   b.dom.window.close();
 

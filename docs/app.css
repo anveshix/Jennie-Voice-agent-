@@ -578,11 +578,11 @@ code {
 .voicebar {
   padding: 10px 14px 4px;
   border-top: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(5, 7, 12, 0.6), rgba(5, 7, 12, 0.95));
+  background: var(--bg);
   transition: background 0.4s var(--ease);
 }
 .app.is-voice .voicebar {
-  background: linear-gradient(180deg, rgba(10, 32, 26, 0.75), rgba(5, 7, 12, 0.96));
+  background: var(--surface);
 }
 
 .voicebar__transcript {
@@ -1242,3 +1242,7 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
 .icon-btn svg, .tab svg, .composer svg, .voicebtn svg { stroke-width: 1.75; }
 .composer__foot { display: none; }
 .tab__badge, .icon-btn__badge { background: var(--mint); color: #fff; box-shadow: none; }
+
+/* no glows anywhere: depth comes from borders, not light */
+.btn, .btn--primary, .connectlink, .voicebtn, .send, .plus, .mic, .icon-btn, .chip-btn, .tab, .toast, .bubble, .card, .drivecard, .sheet, .status { box-shadow: none !important; text-shadow: none; }
+.app.is-voice .voicebtn, .voicebtn.is-on { box-shadow: 0 0 0 4px var(--mint-dim) !important; }

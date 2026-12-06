@@ -3010,7 +3010,7 @@
     const list = loadPending();
     savePending(list);                    // persist the prune
     if (!list.length) {
-      host.innerHTML = '<p class="empty">Kuch intezaar me nahi. Jab Jenni ek saath kai kaam bolegi, woh yahan aayenge.</p>';
+      host.innerHTML = '<p class="empty">Nothing pending.</p>';
       paintWaitingControls(0);
       return;
     }
