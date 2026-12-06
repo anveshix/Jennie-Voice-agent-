@@ -1,15 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Jenni">
-  <defs>
-    <radialGradient id="g" cx="35%" cy="30%" r="75%">
-      <stop offset="0%" stop-color="#8ef7cf"/>
-      <stop offset="55%" stop-color="#22c996"/>
-      <stop offset="100%" stop-color="#0a6b52"/>
-    </radialGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="#05070c"/>
-  <circle cx="256" cy="256" r="150" fill="none" stroke="#2ee6a8" stroke-opacity="0.35" stroke-width="8"/>
-  <circle cx="256" cy="256" r="112" fill="url(#g)"/>
-  <circle cx="216" cy="226" r="15" fill="#04120c"/>
-  <circle cx="296" cy="226" r="15" fill="#04120c"/>
-  <path d="M206 300c16 20 38 30 50 30s34-10 50-30" fill="none" stroke="#04120c" stroke-width="14" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0b0f17"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="#121826" stroke="#243049" stroke-width="4"/>
+  <g fill="none" stroke="#4f8cff" stroke-width="30" stroke-linecap="round">
+    <path d="M148 226v60"/><path d="M202 188v136"/><path d="M256 140v232"/><path d="M310 176v160"/><path d="M364 216v80"/>
+  </g>
 </svg>

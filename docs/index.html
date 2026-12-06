@@ -6,7 +6,7 @@
 <title>Jenni</title>
 <meta name="description" content="Jenni — your personal voice agent.">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#05070c">
+<meta name="theme-color" content="#0b0f17">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -20,7 +20,6 @@
 </head>
 <body>
 
-<div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
 
 <!-- ══════════════════════════════════════════════════════════════ LOCK -->
 <section class="gate lock" id="lockScreen" aria-labelledby="lockTitle" hidden>
@@ -49,7 +48,7 @@
   <div class="gate__card">
     <div class="orb" aria-hidden="true"><i></i><i></i><i></i></div>
     <h1 class="gate__title" id="gateTitle">Jenni</h1>
-    <p class="gate__sub">Phone me hi chalta hai. Koi server nahi.</p>
+    <p class="gate__sub">Enter your API key to begin.</p>
 
     <div class="gate__body" id="gateBody">
       <label class="label" for="setupKey">API key</label>
@@ -76,7 +75,7 @@
       </div>
 
       <details class="more" id="setupMore">
-        <summary>Model / Base URL badalna hai? (optional)</summary>
+        <summary>Model / base URL (optional)</summary>
         <div class="more__body">
           <label class="label" for="setupBase">Base URL</label>
           <input class="field mono" id="setupBase" spellcheck="false" autocapitalize="off" placeholder="https://…/v1">
@@ -92,7 +91,7 @@
 
       <p class="note note--safe">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>
-        <span>Key <strong>sirf is phone</strong> me, PIN se encrypted.</span>
+        <span>Your key stays <strong>on this device</strong>, encrypted.</span>
       </p>
 
       <details class="more" id="gatePinWrap" hidden>
@@ -124,7 +123,7 @@
       <div class="brand">
         <span class="brand__avatar" aria-hidden="true">
           <span class="brand__dot" id="brandDot"></span>
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg>
+          <svg viewBox="0 0 24 24"><path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2"/></svg>
         </span>
         <span class="brand__text">
           <strong id="appbarTitle">Jenni</strong>
@@ -149,31 +148,12 @@
     </div>
   </header>
 
-  <!-- One-time install offer. Hidden by default; app.js fills it in and only
-       shows it when the browser can actually install (see docs/install.js). -->
-  <div class="install" id="installBar" hidden role="region" aria-label="Install app">
-    <div class="install__text">
-      <strong id="installTitle">Phone par app jaisi laga lo</strong>
-      <span id="installBody">Home screen par icon aur offline shell.</span>
-    </div>
-    <div class="install__actions">
-      <button class="btn btn--primary btn--small" type="button" id="btnInstallGo" hidden>Install</button>
-      <button class="btn btn--small" type="button" id="btnInstallLater" aria-label="Not now">Baad me</button>
-    </div>
-  </div>
-
   <main class="chat" id="chatScroll">
     <div class="suggest" id="suggestStrip" hidden aria-label="Jenni ke suggestions"></div>
     <div class="chat__inner" id="messages" aria-live="polite" aria-relevant="additions"></div>
     <div class="chat__empty" id="chatEmpty">
-      <div class="orb orb--sm" aria-hidden="true"><i></i><i></i><i></i></div>
-      <p class="chat__emptyTitle">Haan, bolo na</p>
-      <p class="chat__emptySub">Main sun rahi hoon — likho ya mic dabao.</p>
-      <div class="suggestions" id="suggestions">
-        <button class="chip-btn" type="button">Aaj ka plan banao</button>
-        <button class="chip-btn" type="button">Ek email likho</button>
-        <button class="chip-btn" type="button">Mera mood kharab hai</button>
-      </div>
+      <div class="chat__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2"/></svg></div>
+      <p class="chat__emptyTitle">Boliye</p>
     </div>
   </main>
 
@@ -188,7 +168,7 @@
         <span class="voicebar__state" id="voiceState">Bolo</span>
         <div class="voicebar__chips">
           <button class="chip-btn chip-btn--sm" type="button" id="btnVoiceLang">हिंदी / EN</button>
-          <button class="chip-btn chip-btn--sm" type="button" id="btnStopSpeak">Chup</button>
+          <button class="chip-btn chip-btn--sm" type="button" id="btnStopSpeak">Stop</button>
         </div>
       </div>
     </div>
@@ -196,7 +176,7 @@
 
   <form class="composer" id="composer">
     <div class="composer__box">
-      <textarea aria-label="Jenni ko message" class="composer__input" id="input" rows="1" placeholder="Ya yahan likho…" enterkeyhint="send" autocomplete="off"></textarea>
+      <textarea aria-label="Jenni ko message" class="composer__input" id="input" rows="1" placeholder="Message Jenni" enterkeyhint="send" autocomplete="off"></textarea>
       <div class="composer__btns">
         <button class="plus" type="button" id="btnComposerPlus" aria-label="Office desk — notice, circular, letter" title="Office desk">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -215,7 +195,7 @@
   <nav class="bottomnav" aria-label="Sections">
     <button class="tab is-on" type="button" data-tab="chat">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H9l-4.2 3.3a.6.6 0 0 1-1-.5z"/></svg>
-      <span>Chat</span>
+      <span>Home</span>
     </button>
     <button class="tab" type="button" data-tab="voice">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
@@ -223,7 +203,7 @@
     </button>
     <button class="tab" type="button" data-tab="waiting">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
-      <span>Intezaar</span>
+      <span>Pending</span>
       <span class="tab__badge" id="waitCount" hidden>0</span>
     </button>
     <button class="tab" type="button" data-tab="drafts">
@@ -598,7 +578,7 @@
               <strong>Screen par floating bot</strong>
               <span class="card__meta">Kahin bhi khincho, tap karke bolo</span>
             </span>
-            <input type="checkbox" id="botToggle" class="switch" checked>
+            <input type="checkbox" id="botToggle" class="switch">
           </label>
           <p class="field-hint">Pakad kar khincho — kinare se chipak jayega. Tap = bolo.</p>
       
