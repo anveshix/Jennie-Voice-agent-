@@ -131,7 +131,7 @@
 <w:styles xmlns:w="${W_NS}">
   <w:docDefaults>
     <w:rPrDefault><w:rPr>
-      <w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>
+      <w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Nirmala UI" w:eastAsia="Calibri"/>
       <w:sz w:val="24"/><w:szCs w:val="24"/>
     </w:rPr></w:rPrDefault>
     <w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault>
@@ -325,6 +325,50 @@
       + '</head>\n<body>\n' + body + '\n</body>\n</html>\n';
   }
 
+  /**
+   * A formal office document as HTML, for conversion into a Google Doc: letterhead
+   * (school name, address, UDISE / affiliation), a rule, a centred bold title, justified
+   * body in a Devanagari-capable font, numbered points kept, signature block right-aligned.
+   * Google Docs honours these inline styles on import.
+   */
+  function toFormalHtml(title, text, school) {
+    const sc = school || {};
+    const esc = escapeXml;
+    const FONT = "'Noto Sans Devanagari','Nirmala UI','Mangal',Arial,sans-serif";
+    const head = [];
+    if (sc.name) head.push(`<p style="text-align:center;margin:0;font-family:${FONT};font-size:18pt;font-weight:bold;color:#1f2a44">${esc(sc.name)}</p>`);
+    if (sc.address) head.push(`<p style="text-align:center;margin:0;font-family:${FONT};font-size:10.5pt;color:#444">${esc(sc.address)}</p>`);
+    const ids = [sc.udise ? 'UDISE: ' + sc.udise : '', sc.affiliation ? 'CBSE Affiliation No.: ' + sc.affiliation : ''].filter(Boolean).join('  |  ');
+    if (ids) head.push(`<p style="text-align:center;margin:0 0 4pt;font-family:${FONT};font-size:9.5pt;color:#555">${esc(ids)}</p>`);
+    if (head.length) head.push('<hr style="border:0;border-top:1.5pt solid #1f2a44;margin:6pt 0 12pt">');
+    const lines = String(text || '').replace(/\r/g, '').split('\n');
+    const body = [];
+    let list = null;
+    const flush = () => { if (list) { body.push(`<${list.tag} style="font-family:${FONT};font-size:12pt;margin:0 0 8pt 18pt">${list.items.join('')}</${list.tag}>`); list = null; } };
+    const inline = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    for (const raw of lines) {
+      const line = raw.trimEnd();
+      if (!line.trim()) { flush(); continue; }
+      const h = /^#{1,6}\s+(.+)$/.exec(line);
+      const num = /^\s*\d+[.)]\s+(.+)$/.exec(line);
+      const bul = /^\s*[-*•]\s+(.+)$/.exec(line);
+      if (num || bul) {
+        const tag = num ? 'ol' : 'ul';
+        if (!list || list.tag !== tag) { flush(); list = { tag, items: [] }; }
+        list.items.push(`<li style="margin:0 0 4pt">${inline((num || bul)[1])}</li>`);
+        continue;
+      }
+      flush();
+      if (h) { body.push(`<p style="font-family:${FONT};font-size:13pt;font-weight:bold;margin:10pt 0 4pt">${inline(h[1])}</p>`); continue; }
+      if (/^(विषय|subject|sub)\s*[:：-]/i.test(line)) { body.push(`<p style="font-family:${FONT};font-size:12pt;font-weight:bold;margin:8pt 0">${inline(line)}</p>`); continue; }
+      if (/^(भवदीय|आपका|yours|sincerely|हस्ताक्षर|signature|principal|प्राचार्य)/i.test(line.trim())) { body.push(`<p style="font-family:${FONT};font-size:12pt;text-align:right;margin:0">${inline(line)}</p>`); continue; }
+      body.push(`<p style="font-family:${FONT};font-size:12pt;text-align:justify;line-height:1.5;margin:0 0 6pt">${inline(line)}</p>`);
+    }
+    flush();
+    const heading = title ? `<p style="text-align:center;font-family:${FONT};font-size:15pt;font-weight:bold;text-decoration:underline;margin:6pt 0 12pt">${esc(title)}</p>` : '';
+    return '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(title || 'Document') + '</title></head><body>' + head.join('') + heading + body.join('') + '</body></html>';
+  }
+
   /** A safe, human filename: "Leave application 23 Nov 2026.docx" */
   function docFileName(title, format) {
     const ext = format || 'docx';
@@ -344,6 +388,7 @@
   }
 
   return {
+    toFormalHtml,
     buildDocx, buildFile, buildTextFile, docFormatFor, docFileName,
     looksLikeDocRequest, looksLikeDocumentText, parseLines, crc32, escapeXml
   };

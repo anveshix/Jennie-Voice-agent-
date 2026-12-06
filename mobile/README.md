@@ -17,3 +17,9 @@ installed icon, no browser chrome, Gemini Live voice, Drive, tools.
 
 Until the foreground service exists, the realistic hands-free setup is: wrapper app open + screen on
 (wake lock is held) for Live voice, and Telegram for everything else.
+
+## Google (Drive / Gmail / Calendar) in the APK
+Google blocks sign-in inside an app WebView, so the APK signs in through the phone's browser and returns via `in.jenni.agent://oauth`.
+One-time, in Google Cloud → Credentials → your **Web** OAuth client → *Authorized redirect URIs*, add:
+`https://anveshix.github.io/Jennie-Voice-agent-/docs/oauth.html`
+Then in the app: Drive → paste client ID → Connect Google.
