@@ -112,7 +112,47 @@
       return hit ? hit.id : '';
     }
 
+    async function upload(meta, html) {
+      const token = await getToken();
+      const boundary = 'jenni' + Math.random().toString(36).slice(2);
+      const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${boundary}\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n${html}\r\n--${boundary}--`;
+      const res = await f('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink,parents', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'multipart/related; boundary=' + boundary }, body
+      });
+      const out = await res.json().catch(() => null);
+      return { ok: res.ok, status: res.status, out };
+    }
+    async function appFolder() {
+      if (folderIds.app) return folderIds.app;
+      const found = await call('https://www.googleapis.com/drive/v3/files?' + new URLSearchParams({ q: `name='Jenni Documents' and mimeType='${FOLDER_MIME}' and trashed=false`, fields: 'files(id)', pageSize: '1' }));
+      if (found.files && found.files[0]) return (folderIds.app = found.files[0].id);
+      const made = await call('https://www.googleapis.com/drive/v3/files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Jenni Documents', mimeType: FOLDER_MIME }) });
+      return (folderIds.app = made.id);
+    }
+
     return {
+      /**
+       * Save formatted HTML as a native Google Doc. Tries the named school folder first;
+       * if Drive refuses (folder missing, or not writable with this sign-in), it goes to
+       * "Jenni Documents" instead and says so.
+       */
+      async createDoc({ title, html, folder }) {
+        const name = String(title || 'Jenni document').slice(0, 120);
+        const entry = SCHOOL_FOLDERS.find((x) => x.key === folder);
+        let parent = '', where = '';
+        if (entry) { try { parent = await schoolFolderId(entry); where = entry.name; } catch (e) { parent = ''; } }
+        if (parent) {
+          const r = await upload({ name, mimeType: DOC_MIME, parents: [parent] }, html);
+          if (r.ok) return { id: r.out.id, link: r.out.webViewLink || '', folder: where };
+          if (r.status === 401) { const e = new Error('Google token expire ho gaya — Drive tab me phir Connect karo.'); e.code = 'AUTH'; throw e; }
+        }
+        const r = await upload({ name, mimeType: DOC_MIME, parents: [await appFolder()] }, html);
+        if (!r.ok) {
+          if (r.status === 401) { const e = new Error('Google token expire ho gaya — Drive tab me phir Connect karo.'); e.code = 'AUTH'; throw e; }
+          throw new Error('Drive ne document save nahi kiya (' + r.status + ').');
+        }
+        return { id: r.out.id, link: r.out.webViewLink || '', folder: 'Jenni Documents', fallback: Boolean(entry) };
+      },
       /** Search the owner's Drive; `folder` is a school-folder key (academic|letters|results) or empty for everywhere. */
       async searchFiles(query, folder, max = 8) {
         const terms = String(query || '').trim().slice(0, 120);

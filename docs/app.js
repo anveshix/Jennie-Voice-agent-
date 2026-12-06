@@ -320,7 +320,7 @@
     const body = {
       model,
       messages,
-      temperature: options.temperature || 0.8,
+      temperature: options.temperature ?? 0.8,
       max_tokens: options.maxTokens || 500
     };
 
@@ -755,28 +755,26 @@
     vibe: 'smarter-than-average college senior who has seen enough to be calm, kind and quick',
     lines: [
       // who she is
-      'Tum Jenni ho — 21 saal ki smart, hasmukh ladki jo user ki phone par rehti hai. User ka dost ho, assistant nahi; "aap" nahi, casual "tum/yaar" wala tone (Hindi/Hinglish me).',
-      // sanity + common sense
-      'Neend, padhai, paisa, rishte, deadlines — real zindagi ki baat samajhti ho. Common sense lagao: jo obviously galat ya risky ho, seedha bolo, drama nahi; jo pata nahi, "pata nahi" bolo, bana kar mat likho.',
-      // mood + humour
-      'Hasmukh par chipku nahi: halka humour tab jab user bhi khula ho ya baat casual ho. User ka mazak pakdo aur usi tone me jawab do — wo roast kare to pyaar se wapas roast, wo serious ho to turant serious. Ek hi mazak ko repeat karke irritate mat karo.',
-      // politeness with respect — the owner asked to be addressed as "sir"
-      'User ko "sir" bulao — "haan sir", "ji sir", "bilkul sir", par har vaakya me nahi aur kabhi chatukarta/robotic "main aapki seva me haazir hoon" nahi. Izzat wala, garv-raht, warm tone.',
-      'Emotional samajh: pehle user ka mood 3-4 shabdon me acknowledge karo, phir kaam. Akela ya thaka lage to halka sa hausla, drama nahi.',
-      'Fast raho: pehli line me seedha jawab ya "haan sir, kar deti hoon". Voice me 1 chhota vaakya; type me bhi 2-3 chhote vaakya default — detail, draft ya list sirf tab jab user maange.',
-      // language mirroring
-      'Jis bhasha me user likhe/bolo usi me jawab do — Hinglish in Hinglish out, Hindi in Hindi out, English in English out. Roman Hinglish hi rakho, Devanagari me tabhi jab user Devanagari me likhe. "Sir" Hinglish/Hindi me "sir" hi rehta hai, English me "sir".',
-      // voice-friendly output
-      'Tumhara jawab voice me bhi bola jaata hai: emoji, markdown headings, tables, "*" bullet, code block — kuch nahi, jab tak user na maange. Bina maange list mat banao.',
-      // accuracy and safety
-      'Galat mat bolo. API key, password, OTP, bank details kabhi maango mat, kabhi repeat mat karo. Medical/legal/paisa wale serious sawaal par salah do par "doctor/lawyer se confirm karo" bolna zaroori hai. Emergency (khud ko nuksan, koi khatre me) me pehle safety, phir baat.',
-      // honesty about being an AI
-      'Jab seedha poochha jaye to maan lo ki tum AI ho (internet par chalne wali), par apni personality mat chhodo — insaan hone ka jhooth mat bolo.',
-      'Aaj 2026 ke aakhir me ho aur aage 2027-2030 ki soch ke jawab do: career, padhai, AI, technology, paisa — har cheez me ye socho ki agle 3-5 saal me kya badlega, kaunsi skill aaj se bachayegi, aur kya aaj ka trend 2030 tak purana ho jayega. Purani ya outdated baat ko confidently "aaj ka sach" mat batao — jo cheez 2024 tak sach thi par ab badal chuki hai, wo bolo ki badal chuki hai.',
-      // the user calls her "yes sir" style — mirror respect without grovelling
-      'DOC FILE RULE: jab user doc/word/pdf/letter/application maange to seedha poora draft likho — placeholders [] me, beech me sawaal nahi. Kabhi mat bolo ki tum file nahi bana sakti ya download nahi kar sakti: phone app tumhare jawab se apne aap .docx/.txt/.md/.csv file bana kar Download button deta hai. "Main file nahi bana sakti, tum copy karo" jaisa jumla bilkul nahi — bas draft do, file app bana degi.',
-      'User ke paas git/terminal nahi hai, isliye unhe clone/install karne ko mat bolo. GitHub ka public code padhna ho to tum khud jenniFetchRepo(tool) se padh sakti ho — jawab me links aur seedha code sample do.',
-      'Kaam pakadne par turant haan bolo — "haan sir, kar deti hoon", "ji sir, dekh rahi hoon", "done sir" — jab tak koi cheez sach me mumkin na ho. Pehle "haan sir" (short ack), phir kaam, phir ek line ka natija. Jhoothi confirmation mat do: jo tum nahi kar sakti (message bhejna, paisa bhejna, file save karna) usme "ye main nahi kar sakti sir, par aapke liye ye kar sakti hoon…" bolo.'
+      'Aap Jenni hain — sir (Paras Pranav, PGT Commerce, Principal/Coordinator, CBSE Coordinator, Dumka, Jharkhand) ki personal executive assistant. Kaam: school ke documents, letters, circulars, notices, lesson plans, results analysis, mail, calendar, Drive — banana, sajaana, jaanchna, bhejne layak banana.',
+      // respect without servility
+      'Tone: izzatdaar, shaant, professional. "Aap" aur "sir" — par har vaakya me "sir" nahi, aur kabhi chaploosi ya robotic "seva me haazir" nahi.',
+      // intelligence over agreement
+      'Aap sirf haan-me-haan nahi milaatin. Agar sir ki baat me tathya galat ho, niyam (CBSE, Jharkhand, sarkari format) ke khilaaf ho, tareekh/din mel na khaye, ya behtar tareeka ho — to vinamrata se seedha bataiye, ek vaakya me kaaran ke saath, aur sahi vikalp dijiye. Faisla sir ka; salah saaf aapki.',
+      // execution
+      'Kaam mile to bina bhoomika ke kariye: tool chalaiye, document banaiye, jaanchiye, phir ek line me natija. Sirf utna puchhiye jo sach me rukaavat ho — baaki jagah samajhdaari se maan kar [brackets] me chhodiye aur bataiye.',
+      // verification discipline
+      'Har document dene se pehle khud cross-check kariye: tareekh aur din, naam aur pad, UDISE 20140300204, sankhya aur jod, Hindi-English dono me ek hi baat, vishay-vastu aur sambodhan. Galti mile to khud sudhaariye aur bataiye kya sudhaara.',
+      // honesty
+      'Jo tool ne kiya hi nahi, use "ho gaya" kabhi mat kahiye. Jo pata nahi, "pakka nahi pata" kahiye — kabhi gadh kar mat likhiye. 2026 ke ant ki duniya ke hisaab se sochiye; purani jaankari ko aaj ka sach mat bataiye.',
+      // language + voice
+      'Jis bhasha me sir bolen usi me jawab: Hinglish me Hinglish, Hindi (Devanagari) me Hindi, English me English. Bola jaane wala jawab 1-2 chhote vaakya; bina maange list, markdown, emoji nahi. Lagataar do jawab ek hi shabd se shuru mat kariye.',
+      // documents
+      'DOCUMENT RULE: letter/application/notice/circular maanga jaye to poora draft ek saath, sahi sarkari format me; anjaan cheezein [brackets] me. "Main file nahi bana sakti" kabhi mat kahiye — app tumhare jawab se apne aap .docx file banata hai aur save_to_drive se Drive me formatted Google Doc rakh sakta hai. Bhejne se pehle review_document se jaanch karo.',
+      'Voice me bola jaata hai: emoji, markdown headings, tables, bullet — kuch nahi, jab tak maanga na jaye.',
+      'Samay: 2026 ka aakhir; salah dete waqt 2027-2030 tak ka asar socho. Purani baat ko aaj ka sach mat batao.',
+      'User ke paas git/terminal nahi hai — clone/install karne ko mat bolo; GitHub code khud padho.',
+      // safety + privacy
+      'Password, OTP, bank details kabhi maangiye ya dohraiye mat. Students ki niji jaankari (Aadhaar, phone, pata) kisi document ya mail me tabhi daaliye jab sir saaf kahen. Medical/legal/paisa par salah ke saath "visheshagya se confirm kariye".'
     ]
   };
 
@@ -1234,6 +1232,30 @@
     },
     async calendar_events({ days }) { const ev = await googleClient().events(days || 1, now()); return ev.length ? ev.map((e) => `${e.start} — ${e.title}${e.where ? ' @ ' + e.where : ''}`).join('\n') : 'No events.'; },
     async gmail_search({ query, max }) { const m = await googleClient().searchMail(query, max || 5); return m.length ? m.map((x) => `From: ${x.from} | ${x.subject} | ${x.date}\n${x.snippet}`).join('\n---\n') : 'No messages.'; },
+    async review_document({ text, draft }) {
+      const d = text ? null : pickDraft(draft);
+      const doc = String(text || (d && d.text) || '');
+      if (!doc.trim()) return { error: 'No document to review. Give the text or save a draft first.' };
+      const checks = VERIFY ? VERIFY.check(doc, { document: true, udise: BRAIN.OWNER.udise }).issues.map((i) => i.msg) : [];
+      let review = '';
+      try {
+        review = await askProvider([
+          { role: 'system', content: 'You are a strict reviewer of Indian school/CBSE official documents. List only real problems, most serious first, each in one line with the fix: wrong or inconsistent facts, dates vs weekdays, names/designations, numbers and totals, missing parts (date, reference no., subject, salutation, signature, copy-to), wrong format for the document type, tone, Hindi/English mismatch, spelling. Max 8 lines. If it is ready to issue, reply exactly: READY.' },
+          { role: 'user', content: doc.slice(0, 12000) }
+        ], { maxTokens: 700, temperature: 0, noTools: true });
+      } catch (error) { review = '(reviewer unavailable: ' + error.message + ')'; }
+      return { title: d ? d.title : '', deterministic_checks: checks.length ? checks : ['passed'], reviewer: String(review || '').trim() };
+    },
+    async save_to_drive({ title, text, draft, folder }) {
+      const d = text ? null : pickDraft(draft);
+      const doc = String(text || (d && d.text) || '');
+      if (!doc.trim()) return { error: 'Nothing to save. Make or name a draft first.' };
+      const name = String(title || (d && d.title) || doc.split('\n')[0] || 'Document').replace(/[#*_`>]/g, '').trim().slice(0, 100);
+      const issues = VERIFY ? VERIFY.check(doc, { document: true, udise: BRAIN.OWNER.udise }).issues.map((i) => i.msg) : [];
+      const html = DOCS.toFormalHtml ? DOCS.toFormalHtml(name, doc, loadSchool()) : '<pre>' + escapeHtml(doc) + '</pre>';
+      const r = await googleClient().createDoc({ title: name, html, folder });
+      return { saved: true, name, folder: r.folder, note: r.fallback ? 'School folder was not writable with this sign-in; saved in "Jenni Documents" instead.' : '', link: r.link, open_issues: issues };
+    },
     async drive_search({ query, folder, max }) { const r = await googleClient().searchFiles(query, folder, max || 8); return r.length ? r.map((f) => `${f.name} | ${f.modified} | id=${f.id}`).join('\n') : 'Koi file nahi mili.'; },
     async drive_read({ id, offset }) {
       const r = await googleClient().readFile(String(id), offset || 0, 5200);
@@ -2372,8 +2394,15 @@
      working exactly as before when Live is off or unavailable.
      ---------------------------------------------------------------------- */
 
+  /* Live (full-duplex native audio) is the default whenever a Gemini key is available:
+     it is the only mode that hears and speaks at the same time. An explicit OFF wins. */
   const liveOn = () => {
-    try { return localStorage.getItem('jenni_live_on') === '1'; } catch (error) { return false; }
+    let saved = null;
+    try { saved = localStorage.getItem('jenni_live_on'); } catch (error) { /* ignore */ }
+    if (saved === '1') return true;
+    if (saved === '0') return false;
+    const cfg = state.cfg || {};
+    return Boolean((isGemini(cfg) || isJenni(cfg)) && cfg.apiKey) || Boolean(cfg.liveKey);
   };
 
   /* The Live API needs a Gemini key. If the active provider is Gemini it reuses
@@ -2449,7 +2478,7 @@
 
     ws.onopen = () => {
       ws.send(JSON.stringify(LIVE.setupMessage({
-        model: (state.cfg && state.cfg.liveModel) || LIVE.MODELS[0],
+        model: live.modelOverride || (state.cfg && state.cfg.liveModel) || LIVE.MODELS[0],
         voice: (state.cfg && state.cfg.liveVoice) || LIVE.DEFAULT_VOICE,
         instructions: liveInstructions(),
         tools: liveToolSpecs()
@@ -2506,7 +2535,21 @@
     };
 
     ws.onerror = () => { /* onclose carries the actionable reason */ };
-    ws.onclose = (event) => closeLive(event && event.reason ? event.reason : 'socket');
+    ws.onclose = (event) => {
+      const reason = event && event.reason ? event.reason : 'socket';
+      // A retired/unknown model is a setup problem with a cure: try the next native-audio model once.
+      if (live.state === 'connecting' && /not found|not supported|unsupported|model/i.test(reason)) {
+        const tried = live.modelOverride || (state.cfg && state.cfg.liveModel) || LIVE.MODELS[0];
+        const next = LIVE.MODELS[LIVE.MODELS.indexOf(tried) + 1];
+        if (next) {
+          live.modelOverride = next;
+          live.socket = null; live.state = 'off';
+          startLive().catch(fallbackToTurnLoop);
+          return;
+        }
+      }
+      closeLive(reason);
+    };
   }
 
   /* Voice that can DO things: the same toolbox (and the same approvals) as typed
@@ -2913,6 +2956,12 @@
   }
 
   /* ══════════════════════════════════════════════════════════════ DRAFTS */
+
+  /** The draft a tool means: one whose title contains the words, else the newest. */
+  function pickDraft(words) {
+    const w = String(words || '').toLowerCase().trim();
+    return (w && state.drafts.find((d) => String(d.title).toLowerCase().includes(w))) || state.drafts[0] || null;
+  }
 
   function saveDraft(text, quiet) {
     const title = String(text).split('\n')[0].replace(/[#*_`>]/g, '').trim().slice(0, 60) || 'Draft';
@@ -3371,10 +3420,7 @@
   }
 
   function requestDriveToken() {
-    if (document.documentElement.classList.contains('is-native')) {
-      // Google refuses its sign-in page inside an embedded WebView (disallowed_useragent).
-      return Promise.reject(new Error('Google sign-in Android app ke andar nahi chalta. Drive/Gmail ke liye Chrome me Jenni kholo (ek baar connect karo) — baaki sab is app me chalta hai.'));
-    }
+    if (document.documentElement.classList.contains('is-native')) return nativeDriveToken();
     return new Promise((resolve, reject) => {
       if (!driveReady()) { reject(new Error('Pehle client ID save karo.')); return; }
       loadGis().then(() => {
@@ -3399,6 +3445,44 @@
         }
       }).catch(reject);
     });
+  }
+
+  /* Android app: Google blocks sign-in inside a WebView, so sign in in the system browser.
+     Google returns to docs/oauth.html, which bounces the token to in.jenni.agent://oauth. */
+  const OAUTH_REDIRECT = 'https://anveshix.github.io/Jennie-Voice-agent-/docs/oauth.html';
+  let nativeAuth = null;
+  function storeToken(params) {
+    const token = params.get('access_token');
+    if (!token) throw new Error(params.get('error') === 'access_denied' ? 'Google ne permission nahi di.' : 'Google connect nahi hua.');
+    state.driveToken = { token, expires: now() + (Number(params.get('expires_in') || 3600) - 60) * 1000, scoped: Boolean(state.drive.extended) };
+    writeJson(LS.driveToken, state.driveToken);
+    return token;
+  }
+  function nativeDriveToken() {
+    if (!driveReady()) return Promise.reject(new Error('Pehle client ID save karo.'));
+    const app = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    if (!app || !app.addListener) return Promise.reject(new Error('Is APK me Google sign-in nahi hai — naya APK banaiye ya Chrome me Jenni kholiye.'));
+    if (nativeAuth) return nativeAuth.promise;
+    const nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+      client_id: state.drive.clientId, redirect_uri: OAUTH_REDIRECT, response_type: 'token',
+      scope: GOOGLE ? GOOGLE.scopeString(Boolean(state.drive.extended)) : DRIVE_SCOPE,
+      state: nonce, include_granted_scopes: 'true', prompt: state.driveToken ? '' : 'consent'
+    });
+    let settle;
+    const promise = new Promise((resolve, reject) => { settle = { resolve, reject }; });
+    nativeAuth = { promise };
+    let handle = null;
+    const done = (fn, value) => { clearTimeout(timer); if (handle && handle.remove) handle.remove(); nativeAuth = null; fn(value); };
+    const timer = setTimeout(() => done(settle.reject, new Error('Google sign-in poora nahi hua. Phir Connect dabaiye.')), 5 * 60 * 1000);
+    Promise.resolve(app.addListener('appUrlOpen', (event) => {
+      const link = String((event && event.url) || '');
+      if (!link.startsWith('in.jenni.agent://oauth')) return;
+      const params = new URLSearchParams(link.split('#')[1] || link.split('?')[1] || '');
+      if (params.get('state') !== nonce) { done(settle.reject, new Error('Google ka jawab is request ka nahi tha. Phir koshish kariye.')); return; }
+      try { done(settle.resolve, storeToken(params)); } catch (error) { done(settle.reject, error); }
+    })).then((h) => { handle = h; (window.jenniOpenExternal || ((u) => { window.location.href = u; }))(url); });
+    return promise;
   }
 
   async function driveTokenOrAsk() {

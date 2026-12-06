@@ -34,6 +34,8 @@
   const OPTIONAL = {
     make_document: /\b(notices?|circulars?|letters?|applications?|notesheets?|note ?sheets?|rosters?|routines?|time ?tables?|drafts?|documents?|paripatra|suchna|patra|aavedan|likh|bana)\w*|परिपत्र|सूचना|पत्र|आवेदन|नोटशीट|रोस्टर|समय\s?सारणी|ड्राफ्ट|दस्तावेज़|लिख|बना/i,
     calendar_events: /\b(calendar|schedules?|meetings?|events?|aaj kya hai|din ka plan|appointments?|programmes?|programs?)\b|कैलेंडर|बैठक|कार्यक्रम|मीटिंग|दिन\s?का\s?कार्यक्रम/i,
+    review_document: /\b(draft|letter|document|doc|circular|notice|application|patra|order)\b.*\b(check|verify|review|jaanch\w*|jaach\w*|cross.?check|proof\w*)|\b(check|verify|review|jaanch\w*|cross.?check|proof\w*)\b.*\b(draft|letter|document|doc|circular|notice|application|patra|order)\b|(पत्र|ड्राफ्ट|दस्तावेज|परिपत्र|सूचना).*(जाँच|जांच|सत्यापन|चेक)|(जाँच|जांच|सत्यापन|चेक).*(पत्र|ड्राफ्ट|दस्तावेज|परिपत्र|सूचना)/i,
+    save_to_drive: /\b(drive|google doc)\b|ड्राइव/i,
     drive_search: /\b(drive|folders?|files?|lesson ?plans?|ncert|circulars?|sa1|marksheets?|pdf|docx?)\b|ड्राइव|फ़ाइल|फाइल|फोल्डर|पाठ\s?योजना|नोट्स|परिपत्र|रिज़ल्ट|परिणाम|ढूँढ|ढूंढ|निकाल/i,
     drive_read: /\b(drive|folders?|files?|lesson ?plans?|ncert|circulars?|sa1|marksheets?|pdf|docx?)\b|ड्राइव|फ़ाइल|फाइल|फोल्डर|पाठ\s?योजना|नोट्स|परिपत्र|रिज़ल्ट|परिणाम|ढूँढ|ढूंढ|निकाल/i,
     gmail_search: /\b(mails?|emails?|gmail|inbox|unread|messages?)\b|मेल|ईमेल|इनबॉक्स|संदेश|पत्र\s?देख/i,

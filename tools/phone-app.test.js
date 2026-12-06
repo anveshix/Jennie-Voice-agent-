@@ -1016,7 +1016,7 @@ function submit(window, text) {
   const sys = personaBody.messages[0];
   ok(sys.role === 'system', 'the first message is a system prompt');
   const persona = sys.content;
-  ok(/21/.test(persona), 'the prompt gives her age (21)', persona.slice(0, 60));
+  ok(/sir/i.test(persona) && /haan-me-haan nahi/i.test(persona), 'the prompt is respectful and allows reasoned disagreement', persona.slice(0, 60));
   ok(/hasmukh|humour|mazak/i.test(persona), 'the prompt asks for a sense of humour');
   ok(/common sense|pata nahi/i.test(persona), 'the prompt asks for common sense and honest unknowns');
   ok(/\bsir\b/i.test(persona), 'the prompt addresses the owner as "sir"');
@@ -1505,7 +1505,7 @@ function submit(window, text) {
 
   /* ── Gemini voice input without browser speech recognition ─────────────── */
   const GEMINI = { provider: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash', transcribe: '', apiKey: 'AIzaFakeFakeFakeFake12345' };
-  b = await boot({ cfg: GEMINI, script: ['kal ka din kaisa rahega', 'Achha rahega, tayyar ho jao.'] });
+  b = await boot({ cfg: GEMINI, seed: { jenni_live_on: '0' }, script: ['kal ka din kaisa rahega', 'Achha rahega, tayyar ho jao.'] });
   b.window.SpeechRecognition = undefined; b.window.webkitSpeechRecognition = undefined;
   b.window.navigator.mediaDevices = { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) };
   b.window.MediaRecorder = class { constructor() { this.state = 'inactive'; this.mimeType = 'audio/webm'; } start() { this.state = 'recording'; setTimeout(() => { this.state = 'inactive'; this.ondataavailable({ data: new b.window.Blob([new Uint8Array(4000)]) }); this.onstop(); }, 40); } stop() {} };
@@ -1819,6 +1819,32 @@ function submit(window, text) {
   if (revoke) { revoke.click(); await wait(60); }
   ok(JSON.parse(b.window.localStorage.getItem('jenni_grants_v1') || '[]').length === 0, 'revoking removes it for good');
   ok(/Koi hamesha-wala permission nahi/.test(b.$('grantList').textContent), 'the empty state explains what it means');
+  b.dom.window.close();
+
+  /* Android app: Google sign-in goes through the system browser and returns via in.jenni.agent://oauth */
+  b = await boot({ drive: { clientId: '123-abc.apps.googleusercontent.com' } });
+  {
+    const listeners = {};
+    b.window.Capacitor = { Plugins: { App: { addListener: (name, fn) => { listeners[name] = fn; return Promise.resolve({ remove() { delete listeners[name]; } }); } } } };
+    b.window.jenniOpenExternal = (u) => { b.navigatedTo = u; };
+    b.window.document.documentElement.classList.add('is-native');
+    b.$('btnDriveConnect').click();
+    await wait(60);
+    ok(typeof listeners.appUrlOpen === 'function', 'the app waits for Google to come back through its own link');
+    ok(/redirect_uri=https%3A%2F%2Fanveshix\.github\.io%2FJennie-Voice-agent-%2Fdocs%2Foauth\.html/.test(b.navigatedTo || '') && /response_type=token/.test(b.navigatedTo || ''), 'sign-in opens Google in the browser with the hosted redirect page');
+    listeners.appUrlOpen({ url: 'in.jenni.agent://oauth#access_token=FORGED&state=wrong&expires_in=3600' });
+    await wait(30);
+    ok(!b.window.localStorage.getItem('jenni_drive_tok_v1'), 'a token with the wrong state is refused');
+    b.$('btnDriveConnect').click();
+    await wait(60);
+    // read the nonce the app sent to Google from the navigation it attempted
+    const nonce = (b.navigatedTo || '').match(/state=([^&]+)/);
+    const st = nonce ? nonce[1] : '';
+    if (listeners.appUrlOpen) listeners.appUrlOpen({ url: 'in.jenni.agent://oauth#access_token=GOOD&state=' + st + '&expires_in=3600' });
+    await wait(60);
+    const tok = JSON.parse(b.window.localStorage.getItem('jenni_drive_tok_v1') || 'null');
+    ok(Boolean(st) && tok && tok.token === 'GOOD', 'the matching token is stored and Drive connects', st);
+  }
   b.dom.window.close();
 
   /* 10. the service worker actually ships the new modules */
