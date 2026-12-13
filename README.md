@@ -36,6 +36,52 @@ one recording at a time, so there the mic has to be tapped for each turn.
 Drafts, optional read-aloud for typed replies, and Google Drive upload with `drive.file`
 work on top of that.
 
+### Say it, and it's done: commands that need no internet
+
+Some things have exactly one meaning, so Jenni does them on the phone in a few
+milliseconds, with no model call, no tokens and no network. They work typed or
+spoken, in Hinglish or Devanagari, with the verb first or last, with or without
+"Jenni," in front (`docs/commands.js`):
+
+| Say | What happens |
+| --- | --- |
+| "yaad rakho ki principal ko circular PDF me chahiye" · "…, याद रखना" | kept for always (permanent memory) |
+| "abhi ke liye yaad rakho ki room 12 me exam hai" | kept only for this session (temporary memory, never written to storage) |
+| "ise hamesha yaad rakho" | the last temporary note becomes permanent |
+| "kya yaad hai" · "क्या याद है" | lists permanent notes, temporary notes and pending tasks |
+| "circular wali baat bhool jao" · "undo" | forgets by meaning, not exact words; undo brings it back |
+| "kal 10 baje SMC meeting ka reminder lagao" · "परसों LOC अपलोड करना है, याद दिलाना" | a dated task |
+| "lock karo" · "जेनी लॉक करो" | locks the app at once (needs a PIN) |
+| "drafts kholo" · "settings kholo" · "naya chat" · "time kya hai" · "aaj kya date hai" · "help" | does it |
+
+Real work is never swallowed by a command: "notice bana do, aur ye yaad rakhna"
+goes to the model, which writes the notice. Saying "sab kuch bhool jao" does not
+wipe memory; that needs Setup → Memory, because one misheard sentence should
+not erase months of notes. PINs, OTPs, passwords and self-criticism are never
+remembered.
+
+### Two kinds of memory
+
+- **Permanent** (`docs/brain.js`, `docs/agent.js`): notes, tasks and learnt facts,
+  encrypted at rest when a PIN is set.
+- **Temporary** (`docs/session.js`): lives in RAM only, for up to 8 hours. The
+  model sees it while the session lasts; locking the app, closing it or
+  **Erase everything** clears it.
+
+### Fingerprint / face unlock, and why there is no voice unlock
+
+With a PIN set, Setup → Security → **Fingerprint / face se kholna chalu karo**
+lets the phone's own sensor open Jenni (`docs/biometric.js`). It uses a passkey
+with the WebAuthn PRF extension: the sensor releases a secret only after your
+finger or face, and that secret decrypts the PIN, which then runs the normal PIN
+unlock. Nothing weaker than the PIN is ever stored; where a phone or browser
+cannot do this (no PRF), it says so and the PIN stays the only way. Changing or
+removing the PIN removes the fingerprint record.
+
+Voice can **lock** Jenni but never unlock her. A browser has no speaker
+verification, and a spoken passphrase is a password said aloud: anyone in the
+staff room hears it and any phone can replay it.
+
 ### Mobile-shaped shell
 
 The app is laid out like an installed Android/iOS app: a sticky app bar with a status dot
@@ -376,6 +422,11 @@ including what was deliberately left out, is in
   cooldown (1 to 15 min); **Erase everything** clears every `jenni_*` key. A CSP is injected at boot
   (`default-src 'self'`, `connect-src https:`, `object-src 'none'`, `base-uri 'none'`). What this cannot
   do: stop someone holding the unlocked phone who also knows the PIN. See `docs/security.js`.
+- Server mode: `/api/settings` and `/api/connections` accept changes only from this machine itself.
+  A request that arrives through a reverse proxy or tunnel on the same box (Caddy, nginx, Cloudflare
+  Tunnel) carries forwarding headers and is treated as remote, so a stranger cannot change the key
+  through the tunnel. Writes to any `/api/*` route from another website (CSRF) are refused with
+  `CROSS_SITE_BLOCKED`.
 - No connection is configured out of the box. Saving an AI response creates a local browser draft only; nothing leaves the machine until you connect Telegram or Drive yourself and press send/upload.
 - The API Room key lives in `storage/settings.json` on this machine (mode `600`, git-ignored). The Telegram
   bot token, Drive client secret, and Drive refresh token live in `storage/connections.json`, also mode `600`

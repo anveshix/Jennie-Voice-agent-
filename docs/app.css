@@ -1097,6 +1097,7 @@ code {
 .lock__link:hover { color: #e2e8f0; }
 
 .lock__note { margin-top: 4px; opacity: .72; font-size: 12px; }
+.lock__bio { margin-top: 10px; }
 
 /* two columns of tiny facts — replaces four paragraphs of prose */
 .secgrid {

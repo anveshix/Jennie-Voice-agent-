@@ -85,6 +85,8 @@
   const PERSONA_SHARED = window.JENNI_PERSONA || null;   // greeting + manner lines, shared with the server
   const FAST = window.JENNI_FAST || null;               // instant local replies for greetings/acks
   const LIVE = window.JENNI_LIVE || null;               // Gemini native-audio full-duplex transport
+  const CMD = window.JENNI_COMMANDS || null;            // local text + voice commands (no model, works offline)
+  const BIO = window.JENNI_BIO || null;                 // fingerprint / face unlock that wraps the PIN
 
   /* Long-term memory and learned skills. Both are plain localStorage data, so
      they show up in the UI, survive reloads and vanish on "Erase everything".
@@ -115,6 +117,11 @@
   const secGet = (key, fallback) => { try { const raw = secureStore.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch (e) { return fallback; } };
   const secSet = (key, value) => { try { secureStore.setItem(key, JSON.stringify(value)); } catch (e) { /* storage full */ } };
   const memory = AGENT.createMemory ? AGENT.createMemory(secureStore) : null;
+  /* Short-term memory: RAM only, emptied on lock / close, expires after a working day. */
+  const session = window.JENNI_SESSION ? window.JENNI_SESSION.createSession({
+    now: () => Date.now(),
+    reject: (text) => Boolean((BRAIN && BRAIN.looksSecret && BRAIN.looksSecret(text)) || (MEM && MEM.isShortcoming(text)))
+  }) : null;
   const skills = AGENT.createSkills ? AGENT.createSkills(secureStore) : null;
   const journal = AGENT.createJournal ? AGENT.createJournal(secureStore) : null;
   const $ = (id) => document.getElementById(id);
@@ -123,7 +130,7 @@
   /* Every key this app writes, so a panic wipe can be complete. */
   const ALL_KEYS = Object.values(LS).concat([
     'jenni_brief_day', 'jenni_speak', 'jenni_voice_lang', 'jenni_voice_auto', 'jenni_screen',
-    'jenni_speak', 'jenni_screen', SEC.LOCK_KEY || 'jenni_lock_v1', SEC.VAULT_KEY || 'jenni_vault_v1'
+    'jenni_bio_v1', SEC.LOCK_KEY || 'jenni_lock_v1', SEC.VAULT_KEY || 'jenni_vault_v1'
   ]);
 
   function escapeHtml(s) {
@@ -965,6 +972,8 @@
         packs: CN ? CN.matchPacks(userText, loadPacks()) : [], team: readJson(LS.nmTeam, [])
       }));
     }
+    const shortTerm = session ? session.block() : '';
+    if (shortTerm) sections.push({ id: 'session', priority: 3, text: shortTerm });
     const recap = secGet(LS.summary, '');
     if (recap) sections.push({ id: 'recap', priority: 5, text: 'EARLIER IN THIS CHAT (recap): ' + recap });
     const extra = agentContextFor(userText).trim();
@@ -1564,20 +1573,14 @@
       interruptTurn();
       state.busy = false;                 // the old turn's finally() will see a newer token
     }
+    // Commands with one meaning (lock, remember, forget, recall, time…) are
+    // answered here: no model, no key, no network — typed or spoken alike.
+    if (CMD && await runLocalCommand(clean, options)) return;
+
     if (!state.cfg || !state.cfg.apiKey) {
       openSheet('setup');
       setResult('setupResult', 'Pehle API key daal ke Save dabao.', 'error');
       return;
-    }
-
-    if (/^(undo|wapas karo|pichla badlav wapas|undo that)\.?$/i.test(clean)) {
-      toast(undoLast() ? 'Pichla badlav wapas kar diya' : 'Wapas karne ko kuch nahi', false);
-      return;
-    }
-    if (BRAIN) {
-      const cmd = BRAIN.userCommand(clean);
-      if (cmd && MEM && MEM.isShortcoming(cmd.body)) toast('Ye main yaad nahi rakhungi — hum aapki taakat par kaam karte hain', false);
-      else if (cmd) { snapshot(); saveNotes(BRAIN.applyOps(loadNotes(), [cmd])); toast('Yaad rakh liya', false); }
     }
     if (PRO) secSet(LS.activity, PRO.recordIntent(secGet(LS.activity, {}), PRO.intentOf(clean), now()));
 
@@ -4136,6 +4139,7 @@
     if (auto) auto.value = String(security.idleMs);
     const hide = $('lockOnHideToggle');
     if (hide) hide.checked = security.lockOnHide;
+    if (typeof paintBioSetup === 'function') paintBioSetup();
   }
 
   /* ── locking ───────────────────────────────────────────────────────────── */
@@ -4143,6 +4147,8 @@
   function lockNow(options = {}) {
     if (!security.enabled) return false;
     forgetSecret();
+    security.pin = null;                   // the PIN must not outlive the unlock (fingerprint re-derives it)
+    if (session) session.clear();          // short-term memory ends with the session
     security.dataKey = null;
     vault.clear();
     state.chat = []; state.drafts = []; state.notes = [];
@@ -4152,6 +4158,7 @@
     $('lockScreen').hidden = false;
     if ($('lockPin')) { $('lockPin').value = ''; setTimeout(() => $('lockPin').focus(), 60); }
     setResult('lockResult', options.reason || '', options.reasonKind || '');
+    paintBioUnlock();
     security.unlockedThisSession = false;
     security.lock = security.lock || SEC.createLock({ idleMs: security.idleMs });
     return true;
@@ -4278,12 +4285,13 @@
   }
 
   /** Start a fresh chat, keeping everything it taught her. */
-  function clearChat() {
+  function clearChat(options = {}) {
     if (!state.chat.length) {
-      toast('Chat pehle se khali hai');
+      if (!options.confirmed) toast('Chat pehle se khali hai');
       return;
     }
-    const sure = window.confirm('Chat saaf kar dun? Jo baat samjhi wo yaad rahegi.');
+    // Asked for in words ("naya chat") is the confirmation; the button still asks.
+    const sure = options.confirmed === true || window.confirm('Chat saaf kar dun? Jo baat samjhi wo yaad rahegi.');
     if (!sure) return;
     /* Phones that are mid-answer keep the turn; clearing would orphan it. */
     if (state.busy) { toast('Ek jawab aa raha hai — ruk jao', true); return; }
@@ -4506,6 +4514,222 @@
     }
   }
 
+
+  /* ══════════════════════════════════════════════════ LOCAL COMMANDS (commands.js)
+
+     Typed or spoken, these never reach the model: they cost nothing, work
+     offline and answer in milliseconds. Long-term memory is brain.js notes +
+     agent.js facts (encrypted under the PIN); short-term memory is `session`
+     (RAM only, gone on lock). Replies follow the language the owner used.
+     ---------------------------------------------------------------------- */
+
+  const SCREEN_LABEL = { drafts: 'Drafts', setup: 'Setup', drive: 'Drive', waiting: 'Intezaar', office: 'Office', chat: 'Chat', voice: 'Voice' };
+
+  function recallText(lang) {
+    const hi = lang === 'hi';
+    const notes = loadNotes();
+    const tasks = notes.filter((n) => n.cat === 'task');
+    const kept = notes.filter((n) => n.cat !== 'task').map((n) => n.text);
+    const facts = memory ? memory.all().filter((f) => !f.archived && !(MEM && MEM.isShortcoming(f.text))).map((f) => String(f.text).replace(/^[a-z]+:\s*/i, '')) : [];
+    const longTerm = [...new Set(kept.concat(facts))].slice(0, 8);
+    const shortTerm = session ? session.list().map((it) => it.text) : [];
+    if (!longTerm.length && !shortTerm.length && !tasks.length) {
+      return hi ? 'अभी कुछ याद नहीं है। "याद रखो …" कहिए, मैं रख लूँगी।' : 'Abhi kuch yaad nahi hai. "yaad rakho …" boliye, main rakh lungi.';
+    }
+    const out = [];
+    if (longTerm.length) out.push((hi ? 'हमेशा के लिए याद (permanent):' : 'Hamesha ke liye yaad (permanent):') + '\n' + longTerm.map((t) => '• ' + t).join('\n'));
+    if (shortTerm.length) out.push((hi ? 'सिर्फ़ इस सेशन के लिए (temporary):' : 'Sirf is session ke liye (temporary):') + '\n' + shortTerm.map((t) => '• ' + t).join('\n'));
+    if (tasks.length) {
+      const top = tasks.slice().sort((a, b) => ((a.due || '9') < (b.due || '9') ? -1 : 1)).slice(0, 3)
+        .map((t) => '• ' + t.text + (t.due ? ' (' + t.due + ')' : ''));
+      out.push((hi ? `बाकी काम (${tasks.length}):` : `Pending kaam (${tasks.length}):`) + '\n' + top.join('\n'));
+    }
+    return out.join('\n\n');
+  }
+
+  /** What a long reply sounds like: the first line, and where to read the rest. */
+  function spokenVersion(text, lang) {
+    const lines = String(text || '').split('\n').filter(Boolean);
+    if (lines.length <= 3) return text;
+    return lines.slice(0, 3).join('. ') + (lang === 'hi' ? '। बाकी स्क्रीन पर लिखा है।' : '. Baaki screen par likha hai.');
+  }
+
+  async function localReply(userText, reply, options, lang) {
+    state.chat.push({ role: 'me', text: userText });
+    state.chat.push({ role: 'jenni', text: reply, local: true });
+    $('input').value = '';
+    autoGrow($('input'));
+    persist('chat');
+    paintChat();
+    paintMemory();
+    if (options.speakAlways || voice.mode) await speak(spokenVersion(reply, lang));
+    else maybeSpeakLast();
+    if (voice.mode && !voice.stopping) scheduleListen(400);
+  }
+
+  function forgetEverywhere(query) {
+    snapshot();
+    const hit = (text) => (CMD && CMD.matches ? CMD.matches(text, query) : String(text).toLowerCase().includes(String(query).toLowerCase()));
+    let removed = 0;
+    const notes = loadNotes();
+    const keep = notes.filter((n) => !hit(n.text));
+    if (keep.length !== notes.length) { removed += notes.length - keep.length; saveNotes(keep); }
+    if (memory) memory.all().forEach((f) => { if (hit(f.text)) { memory.forget(f.id); removed += 1; } });
+    if (session) session.list().forEach((it) => { if (hit(it.text)) removed += session.forget(it.id); });
+    return removed;
+  }
+
+  /** @returns {Promise<boolean>} true when the text was a command and has been handled. */
+  async function runLocalCommand(text, options = {}) {
+    const cmd = CMD.parse(text);
+    if (!cmd || !BRAIN) return false;
+    const say = CMD.say(cmd.lang);
+    const refuse = (b) => (BRAIN.looksSecret(b) ? say.secret : MEM && MEM.isShortcoming(b) ? say.shortcoming : '');
+    let reply = '';
+    switch (cmd.intent) {
+      case 'lock': {
+        if (!security.enabled) { reply = say.lockedNoPin; break; }
+        state.chat.push({ role: 'me', text }, { role: 'jenni', text: say.locking, local: true });
+        persist('chat');
+        lockNow({ reason: cmd.lang === 'hi' ? 'आवाज़ / कमांड से लॉक किया गया।' : 'Command se lock kiya gaya.', reasonKind: 'busy' });
+        return true;
+      }
+      case 'help': reply = say.help; break;
+      case 'recall': reply = recallText(cmd.lang); break;
+      case 'remember': {
+        reply = refuse(cmd.body);
+        if (reply) break;
+        snapshot();
+        saveNotes(BRAIN.applyOps(loadNotes(), [{ op: 'remember', body: cmd.body }]));
+        reply = say.remember(cmd.body);
+        break;
+      }
+      case 'remember-session': {
+        reply = refuse(cmd.body);
+        if (reply) break;
+        reply = session && session.add(cmd.body) ? say.rememberSession(cmd.body) : say.secret;
+        break;
+      }
+      case 'promote': {
+        const last = session ? session.last() : null;
+        if (!last) { reply = say.promoteNone; break; }
+        session.take(last.id);
+        snapshot();
+        saveNotes(BRAIN.applyOps(loadNotes(), [{ op: 'remember', body: last.text }]));
+        reply = say.promote(last.text);
+        break;
+      }
+      case 'task': {
+        reply = refuse(cmd.body);
+        if (reply) break;
+        snapshot();
+        const before = new Set(loadNotes().map((n) => n.id));
+        saveNotes(BRAIN.applyOps(loadNotes(), [{ op: 'task', body: cmd.body }]));
+        const added = loadNotes().find((n) => n.cat === 'task' && !before.has(n.id));
+        reply = say.task(added ? added.text : cmd.body, added && added.due ? added.due + (added.repeat ? ' · ' + added.repeat : '') : '');
+        break;
+      }
+      case 'forget': reply = say.forget(cmd.body, forgetEverywhere(cmd.body)); break;
+      case 'forget-all': reply = say.forgetAll; break;
+      case 'session-clear': reply = say.sessionClear(session ? session.clear() : 0); break;
+      case 'new-chat': {
+        if (state.chat.length) clearChat({ confirmed: true });
+        reply = say.newChat;
+        break;
+      }
+      case 'undo': reply = say.undo(undoLast()); break;
+      case 'open': {
+        if (cmd.screen === 'voice') { if (!voice.mode) startVoiceMode(); }
+        else if (cmd.screen === 'chat') closeSheets();
+        else openSheet(cmd.screen);
+        reply = say.open(SCREEN_LABEL[cmd.screen] || cmd.screen);
+        break;
+      }
+      case 'time': reply = say.time(CMD.clock(now(), cmd.lang).time); break;
+      case 'date': reply = say.date(CMD.clock(now(), cmd.lang).date); break;
+      default: return false;
+    }
+    if (security.lock) security.lock.touching();
+    await localReply(text, reply, options, cmd.lang);
+    return true;
+  }
+
+  /* ══════════════════════════════════════════ FINGERPRINT / FACE UNLOCK (biometric.js)
+
+     The fingerprint never replaces the PIN: it unwraps the PIN, and the normal
+     PIN unlock then runs with all its protections. Voice can lock, never unlock.
+     ---------------------------------------------------------------------- */
+
+  const bio = { supported: false };
+
+  async function detectBio() {
+    bio.supported = BIO ? await BIO.isSupported() : false;
+    paintBioUnlock();
+    paintBioSetup();
+  }
+
+  function paintBioUnlock() {
+    const button = $('btnBioUnlock');
+    if (button) button.hidden = !(bio.supported && BIO && BIO.read(localStorage));
+  }
+
+  function paintBioSetup() {
+    const state_ = $('secBioState');
+    const enrolled = Boolean(BIO && BIO.read(localStorage));
+    if (state_) state_.textContent = !bio.supported ? 'N/A' : enrolled ? 'On' : 'Off';
+    const button = $('btnBioEnrol');
+    if (button) {
+      button.hidden = !bio.supported;
+      button.textContent = enrolled ? 'Fingerprint unlock band karo' : 'Fingerprint / face se kholna chalu karo';
+    }
+  }
+
+  async function bioUnlock() {
+    const record = BIO && BIO.read(localStorage);
+    if (!record) return;
+    const cooldown = security.lock ? security.lock.remainingCooldown() : 0;
+    if (cooldown > 0) {
+      setResult('lockResult', `Thoda ruko — ${Math.ceil(cooldown / 1000)}s baad try karo.`, 'error');
+      return;
+    }
+    setResult('lockResult', 'Fingerprint / face check…', 'busy');
+    let pin;
+    try {
+      pin = await BIO.unlock(record);
+    } catch (error) {
+      if (error && error.code === 'STALE') { BIO.remove(localStorage); paintBioUnlock(); }
+      setResult('lockResult', (error && error.message) || 'Fingerprint nahi chala — PIN se kholo.', 'error');
+      return;
+    }
+    try {
+      const cfg = await openVault(pin);
+      await unlockWith(pin, cfg);
+    } catch (error) {
+      BIO.remove(localStorage);                // it wrapped a PIN that no longer opens the vault
+      paintBioUnlock();
+      setResult('lockResult', 'Fingerprint record purana tha — PIN se kholo, phir Setup me dobara chalu karo.', 'error');
+    }
+  }
+
+  async function toggleBioEnrol() {
+    if (!BIO || !bio.supported) { toast('Is phone/browser me fingerprint unlock nahi hai', true); return; }
+    if (BIO.read(localStorage)) {
+      BIO.remove(localStorage);
+      paintBioSetup();
+      toast('Fingerprint unlock band — ab sirf PIN', false);
+      return;
+    }
+    if (!security.enabled || !security.pin) { toast('Pehle PIN lagao — fingerprint usi PIN ko kholta hai', true); return; }
+    try {
+      const record = await BIO.enrol(security.pin);
+      BIO.write(localStorage, record);
+      toast('Fingerprint / face unlock chalu', false);
+    } catch (error) {
+      toast((error && error.message) || 'Fingerprint setup nahi hua', true);
+    }
+    paintBioSetup();
+  }
+
   /* ── choosing / changing the PIN ───────────────────────────────────────── */
 
   async function setPinAndKey(pin, cfg) {
@@ -4513,6 +4737,7 @@
     if (!cfg || !cfg.apiKey) throw new Error('Pehle key daalo.');
     security.pin = pin;
     security.enabled = true;
+    if (BIO) BIO.remove(localStorage);     // a fingerprint record wraps the OLD PIN — enrol again
     writeLockSettings();
     const sealed = await SEC.seal(pin, JSON.stringify(cfg));
     localStorage.setItem(LS.vault, JSON.stringify(sealed));
@@ -4540,6 +4765,7 @@
     localStorage.setItem(LS.config, JSON.stringify(cfg));
     localStorage.removeItem(LS.vault);
     localStorage.removeItem(LS.lock);
+    if (BIO) BIO.remove(localStorage);
     security.pin = null;
     security.enabled = false;
     state.cfg = cfg;
@@ -4562,6 +4788,7 @@
     state.drafts = [];
     security.pin = null;
     security.enabled = false;
+    if (session) session.clear();
     clearInterval(security.timer);
     location.replace(location.pathname);   // reload with nothing left
   }
@@ -5217,6 +5444,8 @@
       event.preventDefault();
       submitUnlock();
     });
+    if ($('btnBioUnlock')) $('btnBioUnlock').addEventListener('click', bioUnlock);
+    if ($('btnBioEnrol')) $('btnBioEnrol').addEventListener('click', toggleBioEnrol);
     $('btnForgotPin').addEventListener('click', () => {
       const sure = window.confirm('PIN ke bina key wapas nahi milegi. Sab data delete karke shuru se shuru karein?');
       if (sure) panicWipe();
@@ -5407,6 +5636,7 @@
     wireBot();
     paintSecurity();
     paintMemory();
+    detectBio();                             // shows fingerprint unlock only where it can really work
 
     /* Three honest states on boot:
          vault + PIN  → locked until the PIN is typed
