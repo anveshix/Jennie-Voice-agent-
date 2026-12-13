@@ -37,6 +37,7 @@
       <p class="room-result" id="lockResult" role="status" aria-live="polite"></p>
       <button class="btn btn--primary btn--block" type="submit" id="btnUnlock">Unlock</button>
     </form>
+    <button class="btn btn--block lock__bio" type="button" id="btnBioUnlock" hidden>👆 Fingerprint / face se kholo</button>
 
     <button class="lock__link" type="button" id="btnForgotPin">PIN bhool gaye?</button>
     <p class="hint-center lock__note">PIN kho gaya to key wapas nahi milegi — bas nayi daalni padegi.</p>
@@ -476,8 +477,8 @@
               <strong id="secAutoState">2 min</strong>
             </div>
             <div class="secgrid__cell">
-              <span class="secgrid__label">Requests</span>
-              <strong>Direct</strong>
+              <span class="secgrid__label">Fingerprint</span>
+              <strong id="secBioState">—</strong>
             </div>
           </div>
       
@@ -501,9 +502,11 @@
           <div class="row row--wrap">
             <button class="btn btn--small" type="button" id="btnLockNow">Lock now</button>
             <button class="btn btn--small" type="button" id="btnChangePin">Change PIN</button>
+            <button class="btn btn--small" type="button" id="btnBioEnrol" hidden>Fingerprint / face se kholna chalu karo</button>
             <button class="btn btn--small btn--danger" type="button" id="btnPanic">Erase everything</button>
           </div>
           <p class="field-hint">PIN 5 baar galat = 1 min se 15 min tak lock. <strong>Erase</strong> key, PIN, drafts, chat — sab mita deta hai.</p>
+          <p class="field-hint"><strong>Fingerprint / face</strong> PIN ko hi kholta hai (PIN phone ke lock se encrypt rehta hai). <strong>"Lock karo"</strong> bol kar ya likh kar turant lock. Awaaz se unlock jaan-boojh kar nahi hai — bola hua PIN koi bhi sun sakta hai.</p>
       
           <details class="more">
             <summary>Phone par install</summary>
@@ -653,6 +656,9 @@
 <script src="./install.js"></script>
 <script src="./toolselect.js"></script>
 <script src="./briefing.js"></script>
+<script src="./commands.js"></script>
+<script src="./session.js"></script>
+<script src="./biometric.js"></script>
 <script src="./vocab.js"></script>
 <script src="./app.js"></script>
 </body>

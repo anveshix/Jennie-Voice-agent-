@@ -169,6 +169,7 @@
     /\b(calendar|meeting|schedule|appointment|event|free slot|kab hai)\b/i,
     /\b(mail|email|e-mail|gmail|inbox|draft (a )?mail|reply)\b/i,
     /\b(yaad rakh|remember|bhool ja|forget|galat hai|nahi,? meri|correct (that|this)|update my)\b/i,
+    /\b(note|notes|memory|yaad)\b.*\b(hata|hatao|delete|remove|mita|mitao)\w*|\b(hata|hatao|delete|remove|mita|mitao)\w*\b.*\b(note|notes|memory)\b|भूल|(नोट|याद).*(हटा|मिटा)/i,
     /\b(notice|circular|notesheet|note sheet|duty roster|deployment routine|time ?table|class routine)\b.*\b(bana|banao|likh|draft|create|make|generate|tayyar)\w*|\b(bana|banao|likh|draft|create|make|generate)\w*\b.*\b(notice|circular|notesheet|note sheet|duty roster|deployment routine|time ?table|class routine)\b/i,
     /\b(drive|folder|file|lesson plan|ncert|circular|sa1|marksheet)\b.*\b(khol|dhoond|nikal|dikha|padh|search|find|open|read|dekh)\w*|\b(khol|dhoond|nikal|dikha|padh|search|find|open|read|dekh)\w*\b.*\b(drive|folder|file|lesson plan|ncert|circular|sa1|marksheet)\b|ड्राइव|फ़ाइल|फाइल|फोल्डर/i,
     /\b(check|verify|review|jaanch|cross.?check|proof ?read)\b|जाँच|जांच|सत्यापन/i,

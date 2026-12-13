@@ -183,9 +183,37 @@ function detectProvider(baseUrl) {
   return 'custom';
 }
 
+/* Headers a reverse proxy (Caddy, nginx, Cloudflare Tunnel) adds. The README
+   recommends exactly that setup on the same machine, where every internet
+   request arrives from 127.0.0.1 — so a loopback socket that carries one of
+   these is a remote caller, not "this computer". */
+const PROXY_HEADERS = ['x-forwarded-for', 'forwarded', 'x-real-ip', 'cf-connecting-ip', 'true-client-ip', 'x-forwarded-host'];
+
+function requestIsProxied(req) {
+  const headers = (req && req.headers) || {};
+  return PROXY_HEADERS.some((name) => headers[name] !== undefined && headers[name] !== '');
+}
+
 function requestIsLocal(req) {
   const address = String((req.socket && req.socket.remoteAddress) || '');
-  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
+  const loopback = address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
+  return loopback && !requestIsProxied(req);
+}
+
+/* A page on any website can POST to http://localhost:3000 from the owner's own
+   browser (a "simple" text/plain request needs no CORS preflight). Writes to
+   /api/* therefore have to come from Jenni's own page or from a non-browser
+   client (curl, the Telegram bot) that sends no Origin at all. */
+function isCrossSiteWrite(req) {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return false;
+  const site = String(req.headers['sec-fetch-site'] || '');
+  if (site === 'cross-site' || site === 'same-site') return true;
+  const origin = String(req.headers.origin || '');
+  if (!origin) return false;
+  if (origin === 'null') return true;
+  let host;
+  try { host = new URL(origin).host; } catch (error) { return true; }
+  return host !== String(req.headers.host || '');
 }
 
 function isLoopbackHost(hostname) {
@@ -403,7 +431,7 @@ function setSecurityHeaders(res) {
 function accessDenied(req, env) {
   const token = String(env.JENNI_ACCESS_TOKEN || '');
   // behind a reverse proxy the socket is loopback; X-Forwarded-For means it is not really local
-  if (requestIsLocal(req) && !req.headers['x-forwarded-for']) return false;
+  if (requestIsLocal(req)) return false;
   if (!token) return true;      // fail closed: remote caller, nothing configured to check it against
   const sent = String(req.headers['x-jenni-token'] || '');
   const a = crypto.createHash('sha256').update(sent).digest();
@@ -467,6 +495,9 @@ function createAppServer({ env = process.env, automation = null } = {}) {
 
     try {
       if (await gateway.handle(req, res, pathname)) return;
+      if (pathname.startsWith('/api/') && isCrossSiteWrite(req)) {
+        return jsonResponse(res, 403, { error: { code: 'CROSS_SITE_BLOCKED', message: 'Changes to Jenni can only come from Jenni\'s own page.' } });
+      }
       if (/^\/api\/(chat|transcribe|connections|auto)/.test(pathname) && accessDenied(req, env)) {
         return jsonResponse(res, 401, { error: { code: 'ACCESS_TOKEN_REQUIRED', message: 'This Jenni server needs an access token. Set JENNI_ACCESS_TOKEN in .env and send it as x-jenni-token.' } });
       }
@@ -847,6 +878,8 @@ module.exports = {
   SYSTEM_PROMPT,
   loadPrivateKnowledge,
   createAppServer,
+  requestIsLocal,
+  isCrossSiteWrite,
   getConfig,
   isLoopbackHost,
   loadDotEnv,

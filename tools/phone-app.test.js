@@ -27,6 +27,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'docs');
+const PAGE_SCRIPTS = [...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/<script src="\.\/([\w.-]+\.js)"/g)].map((m) => m[1]);
 const CFG = {
   apiKey: 'gsk_' + 'a'.repeat(30),
   baseUrl: 'https://api.groq.com/openai/v1',
@@ -254,36 +255,32 @@ async function boot(options = {}) {
   window.TextEncoder = TextEncoder;
   window.TextDecoder = TextDecoder;
 
-  window.eval(fs.readFileSync(path.join(ROOT, 'net.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'fast.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'persona.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'live.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'security.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'docs.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'github.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'brain.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'remind-store.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'connectors.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'agent.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'office.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'evals.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'audio.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'proactive.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'google.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'tools.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'verify.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'budget.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'memory.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'approvals.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'pending.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'silence.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'idle.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'nav.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'install.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'toolselect.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'briefing.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'vocab.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'));
+  /* fake phone fingerprint sensor (WebAuthn platform authenticator with PRF):
+     the same credential + salt always gives the same secret, as real ones do */
+  if (options.webauthn) {
+    const wa = options.webauthn;
+    wa.creates = 0; wa.gets = 0;
+    const deviceKey = require('crypto').randomBytes(32);
+    const prf = (salt) => { const h = require('crypto').createHmac('sha256', deviceKey).update(Buffer.from(salt)).digest(); return new Uint8Array(h).buffer; };
+    window.PublicKeyCredential = { isUserVerifyingPlatformAuthenticatorAvailable: async () => true };
+    Object.defineProperty(window.navigator, 'credentials', { configurable: true, value: {
+      async create(o) {
+        wa.creates += 1;
+        const salt = o.publicKey.extensions.prf.eval.first;
+        return { rawId: new Uint8Array([7, 7, 7, 7]).buffer, getClientExtensionResults: () => (wa.noPrf ? {} : { prf: { enabled: true, results: wa.secretAtCreate ? { first: prf(salt) } : undefined } }) };
+      },
+      async get(o) {
+        wa.gets += 1;
+        if (wa.cancel) throw new Error('NotAllowedError');
+        return { getClientExtensionResults: () => ({ prf: { results: { first: prf(o.publicKey.extensions.prf.eval.first) } } }) };
+      }
+    } });
+  }
+
+  /* Load exactly what index.html loads, in its order. A hand-kept list here
+     drifted from the page once (a new module was missing in tests, so the app
+     under test was not the app on the phone). */
+  for (const src of PAGE_SCRIPTS) window.eval(fs.readFileSync(path.join(ROOT, src), 'utf8'));
   await wait(180);
 
   return { dom, window, rec, tts, calls, live: liveSocket, audio: audioLog, toasts, $: (id) => window.document.getElementById(id), $$: (sel) => Array.from(window.document.querySelectorAll(sel)) };
@@ -1419,14 +1416,14 @@ function submit(window, text) {
 
   b = await boot({ script: [{ msg: tc('forget', { text: 'principal' }) }, { msg: { role: 'assistant', content: 'Theek hai, nahi hataya.' } }], seed: { jenni_notes_v1: JSON.stringify([{ id: 'n1', text: 'principal prefers short circulars', cat: 'preference', ts: 1 }]) } });
   b.window.confirm = () => false;
-  submit(b.window, 'bhool ja principal wali baat');
+  submit(b.window, 'principal wala purana note memory se delete kar sakti ho?');
   await wait(400);
   ok(/short circulars/.test(b.window.localStorage.getItem('jenni_notes_v1') || ''), 'a declined destructive tool call leaves memory untouched');
   b.dom.window.close();
 
   b = await boot({ script: [{ msg: tc('forget', { text: 'principal' }) }, { msg: { role: 'assistant', content: 'Hata diya.' } }], seed: { jenni_notes_v1: JSON.stringify([{ id: 'n1', text: 'principal prefers short circulars', cat: 'preference', ts: 1 }]) } });
   b.window.confirm = () => true;
-  submit(b.window, 'bhool ja principal wali baat');
+  submit(b.window, 'principal wala purana note memory se delete kar sakti ho?');
   await wait(400);
   ok(!/short circulars/.test(b.window.localStorage.getItem('jenni_notes_v1') || ''), 'an approved forget removes the note');
   submit(b.window, 'undo');
@@ -1847,9 +1844,116 @@ function submit(window, text) {
   }
   b.dom.window.close();
 
+  /* ── v2: commands answered on the phone, short + long memory, lock by voice, fingerprint ── */
+  {
+    const chatCalls = (x) => x.calls.filter((c) => c.url.includes('chat/completions'));
+    const lastJenni = (x) => { const all = x.$$('.msg--jenni .bubble'); return all.length ? all[all.length - 1].textContent : ''; };
+    const stored = (x) => ['jenni_notes_v1', 'jenni_memory_v1', 'jenni_skills_v1'].map((k) => x.window.localStorage.getItem(k) || '').join('\n');
+
+    b = await boot({ script: ['Room 12 me hai, sir.'] });
+    submit(b.window, 'Jenni, yaad rakho ki principal ko circular PDF me chahiye');
+    await wait(150);
+    ok(chatCalls(b).length === 0, 'v2: "yaad rakho …" is done on the phone — no model call, no tokens');
+    ok(/principal ko circular PDF me chahiye/.test(b.window.localStorage.getItem('jenni_notes_v1') || ''), 'v2: the wake word is dropped and the note is kept for always');
+    ok(/Yaad rakh liya/.test(lastJenni(b)), 'v2: she confirms what she kept', lastJenni(b));
+
+    submit(b.window, 'abhi ke liye yaad rakho ki aaj ka exam room 12 me hai');
+    await wait(150);
+    ok(chatCalls(b).length === 0 && !/room 12/i.test(stored(b)), 'v2: temporary memory never reaches the saved memory');
+    submit(b.window, 'exam kis room me hai');
+    await wait(500);
+    const sys = chatCalls(b).length ? JSON.parse(chatCalls(b)[0].options.body).messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n') : '';
+    ok(/SHORT-TERM/.test(sys) && /room 12/i.test(sys), 'v2: the model sees the temporary note while the session lasts');
+    submit(b.window, 'kya yaad hai?');
+    await wait(150);
+    ok(/room 12/i.test(lastJenni(b)) && /circular PDF/.test(lastJenni(b)), 'v2: "kya yaad hai" lists both permanent and temporary memory', lastJenni(b).slice(0, 160));
+    submit(b.window, 'ise hamesha yaad rakho');
+    await wait(150);
+    ok(/room 12/i.test(b.window.localStorage.getItem('jenni_notes_v1') || ''), 'v2: "ise hamesha yaad rakho" moves the temporary note to permanent memory');
+    submit(b.window, 'circular wali baat bhool jao');
+    await wait(150);
+    ok(!/circular PDF/.test(b.window.localStorage.getItem('jenni_notes_v1') || ''), 'v2: "… bhool jao" forgets by meaning, not exact words');
+    submit(b.window, 'undo');
+    await wait(150);
+    ok(/circular PDF/.test(b.window.localStorage.getItem('jenni_notes_v1') || ''), 'v2: undo brings it back');
+    const before = chatCalls(b).length;
+    submit(b.window, 'kal ki staff meeting ka notice bana do, aur ye yaad rakhna');
+    await wait(500);
+    ok(chatCalls(b).length === before + 1, 'v2: real work ("notice bana do") is never swallowed by a command');
+    submit(b.window, 'lock karo');
+    await wait(150);
+    ok(b.$('lockScreen').hidden !== false && /PIN set karo/.test(lastJenni(b)), 'v2: "lock karo" without a PIN explains how to set one', lastJenni(b));
+    b.dom.window.close();
+
+    /* voice: the same commands by voice, answered aloud without the model */
+    b = await boot({ script: [] });
+    b.$('btnVoice').click();
+    await wait(90);
+    const spokenBefore = b.tts.spoken.length;
+    b.rec.last.say('जेनी, परसों LOC अपलोड करना है, याद दिलाना');
+    await wait(400);
+    const tasks = JSON.parse(b.window.localStorage.getItem('jenni_notes_v1') || '[]').filter((n) => n.cat === 'task');
+    ok(tasks.some((t) => /LOC/.test(t.text) && /^\d{4}-\d{2}-\d{2}$/.test(t.due || '')), 'v2: a Hindi voice reminder becomes a dated task', JSON.stringify(tasks));
+    ok(chatCalls(b).length === 0 && b.tts.spoken.length > spokenBefore, 'v2: the voice command is answered aloud with no model call');
+    ok(b.tts.spoken.length > 0 && /[ऀ-ॿ]/.test(b.tts.spoken[b.tts.spoken.length - 1].text), 'v2: a Hindi command gets a Hindi reply');
+    b.dom.window.close();
+
+    /* lock by voice + fingerprint unlock (fake PRF authenticator) */
+    const wa = {};
+    b = await boot({ cfg: null, webauthn: wa });
+    ok(b.$('btnBioUnlock').hidden === true, 'v2: no fingerprint button before enrolment');
+    b.$('setupKey').value = CFG.apiKey;
+    b.$('setupPin').value = '4821';
+    b.$('setupPin2').value = '4821';
+    b.$('btnSaveKey').click();
+    await wait(700);
+    ok(b.$('secBioState').textContent === 'Off' && b.$('btnBioEnrol').hidden === false, 'v2: Security offers fingerprint unlock where the phone has it', b.$('secBioState').textContent);
+    b.$('btnBioEnrol').click();
+    await wait(300);
+    const bioRec = b.window.localStorage.getItem('jenni_bio_v1') || '';
+    ok(wa.creates === 1 && bioRec.length > 20 && !bioRec.includes('4821'), 'v2: enrolment stores only the PIN encrypted under the fingerprint key');
+    ok(b.$('secBioState').textContent === 'On', 'v2: Security shows fingerprint as on');
+    submit(b.window, 'abhi ke liye yaad rakho ki MARKER-TEMP-77');
+    await wait(150);
+    submit(b.window, 'Jenni lock karo');
+    await wait(300);
+    ok(b.$('lockScreen').hidden === false && b.$('app').hidden === true, 'v2: "Jenni lock karo" locks the app');
+    ok(b.$('btnBioUnlock').hidden === false, 'v2: the lock screen offers fingerprint unlock');
+    b.$('btnBioUnlock').click();
+    await wait(700);
+    ok(b.$('lockScreen').hidden === true && b.$('app').hidden === false, 'v2: fingerprint opens Jenni', b.$('lockResult').textContent);
+    submit(b.window, 'kya yaad hai?');
+    await wait(150);
+    ok(!/MARKER-TEMP-77/.test(lastJenni(b)), 'v2: temporary memory is wiped when the app locks');
+    b.$('btnLockNow').click();
+    await wait(200);
+    wa.cancel = true;
+    b.$('btnBioUnlock').click();
+    await wait(300);
+    ok(b.$('lockScreen').hidden === false && /PIN se kholo/.test(b.$('lockResult').textContent), 'v2: a cancelled fingerprint leaves her locked and points to the PIN', b.$('lockResult').textContent);
+    b.dom.window.close();
+
+    /* a phone whose lock cannot hand out a key: refuse honestly, store nothing */
+    const wa2 = { noPrf: true };
+    b = await boot({ cfg: null, webauthn: wa2 });
+    b.$('setupKey').value = CFG.apiKey;
+    b.$('setupPin').value = '4821';
+    b.$('setupPin2').value = '4821';
+    b.$('btnSaveKey').click();
+    await wait(700);
+    b.$('btnBioEnrol').click();
+    await wait(300);
+    ok(!b.window.localStorage.getItem('jenni_bio_v1'), 'v2: without PRF nothing weaker is stored — PIN stays the only way');
+    b.dom.window.close();
+
+    b = await boot({});
+    ok(b.$('secBioState').textContent === 'N/A' && b.$('btnBioEnrol').hidden === true, 'v2: no fingerprint option where the browser has none');
+    b.dom.window.close();
+  }
+
   /* 10. the service worker actually ships the new modules */
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  for (const file of ['approvals.js', 'toolselect.js', 'briefing.js', 'vocab.js']) {
+  for (const file of ['approvals.js', 'toolselect.js', 'briefing.js', 'vocab.js', 'commands.js', 'session.js', 'biometric.js']) {
     ok(sw.includes("'./" + file + "'"), file + ' is precached (offline still works)');
   }
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');

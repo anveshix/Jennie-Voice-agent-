@@ -32,8 +32,18 @@
   const SKILLS = [
     {
       id: 'official-letter', name: 'Official letter / application',
-      re: /\b(letter|application|patra|prarthna|avedan|notice|circular|certificate|noc|leave|chhutti|chutti|notesheet|note sheet|mail|email|roster|routine|timetable|time table)\b|पत्र|आवेदन|अवकाश|छुट्टी|सूचना|नोटिस|अधिसूचना|परिपत्र|प्रमाण|रोस्टर|ड्यूटी|रूटीन|समय\s*सारणी|टाइम\s*टेबल|मेल|ईमेल|नोटशीट/i,
+      re: /\b(letter|application|patra|prarthna|avedan|notice|circular|certificate|noc|leave|chhutti|chutti|notesheet|note sheet|mail|email|roster|routine|timetable|time table|report|proforma)\b|(?<!प्रश्न\s?)पत्र|प्रतिवेदन|रिपोर्ट|आवेदन|अवकाश|छुट्टी|सूचना|नोटिस|अधिसूचना|परिपत्र|प्रमाण|रोस्टर|ड्यूटी|रूटीन|समय\s*सारणी|टाइम\s*टेबल|मेल|ईमेल|नोटशीट/i,
       prompt: 'Draft the full letter at once: sender/office block, date, To, Subject, salutation, body, closing, signature line. Formal Hindi (Devanagari) unless asked for English; bilingual if the recipient is CBSE/officials. Use UDISE ' + OWNER.udise + ' in school letterheads. Put unknowns in [brackets], never ask mid-way. Formats: Notice = letterhead, Ref No, date, NOTICE, subject, numbered points, issuer. Circular adds reference + compliance line. Note-sheet = File No, Subject, 1 Background, 2 Rules/Reference, 3 Proposal, 4 Financial implication, 5 Submitted for approval, put-up/recommended/approved blocks. E-mail = To/Subject, salutation, short paragraphs, closing. For duty rosters/class routines say the Office tab builds a conflict-free table, or produce a markdown table. File folder: 02_Official_Letters_&_CBSE_Compliance.'
+    },
+    {
+      id: 'question-paper', name: 'Question paper / test',
+      re: /\b(question paper|sample paper|test paper|unit test|blueprint|blue print|marking scheme|answer key|pre[- ]?board|half[- ]?yearly|periodic test)\b|प्रश्न\s?पत्र|ब्लूप्रिंट|अंक\s*योजना|उत्तर\s*कुंजी/i,
+      prompt: 'Build the paper from a blueprint first: sections, question types (MCQ, assertion-reason, case-based, short, long), marks per question, and a total that adds up exactly to the maximum marks asked (add it again before answering). Follow the current CBSE sample-paper pattern only where sure; otherwise say "CBSE ki latest sample paper se milaa lo". Cover only the chapters asked, mix easy/average/difficult about 30/50/20, include competency-based items. Order: general instructions, time and marks, the paper, then a separate answer key with marking scheme. Hindi in brackets beside English for bilingual papers. Folder: 01_Academic_Lesson_Plans_&_NCERT_Notes.'
+    },
+    {
+      id: 'timetable-substitution', name: 'Timetable / substitution',
+      re: /\b(substitution|substitute|arrangement|proxy period|absent|free period|time ?table|class routine|period allotment|workload)\b|सब्स्टीट्यूशन|अरेंजमेंट|अनुपस्थित|समय\s*सारणी|टाइम\s*टेबल/i,
+      prompt: 'Give the table, not advice: rows = periods, columns = classes (or teachers). Rules: no teacher in two classes in one period; a substitution goes only to a teacher free in that period; prefer the same subject, then the same department, then whoever has the fewest extra periods today; at most 2 extra periods per teacher per day unless nobody else is free. State assumptions (periods per day, timings, who is absent) in one line; put unknown names in [brackets]. End with one line confirming no clash remains. The Office tab can also build a conflict-free routine.'
     },
     {
       id: 'lesson-plan', name: 'Lesson plan / NCERT notes',
