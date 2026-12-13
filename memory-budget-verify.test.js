@@ -16,11 +16,11 @@ test('shortcomings are filtered (strengths-first)', () => {
 test('conflicts: newer single-valued fact wins; duplicates across stores collapse; decay archives', () => {
   const facts = [
     { id: 1, kind: 'place', text: 'place: Ranchi', confidence: 0.8, at: '2026-01-01T00:00:00Z' },
-    { id: 2, kind: 'place', text: 'place: Dumka', confidence: 0.8, at: '2026-11-01T00:00:00Z' },
+    { id: 2, kind: 'place', text: 'place: Rampur', confidence: 0.8, at: '2026-11-01T00:00:00Z' },
     { id: 3, kind: 'like', text: 'like: short circulars', confidence: 0.7, at: '2026-11-01T00:00:00Z', hits: 2 }
   ];
   const u = M.unify({ facts, notes: [{ cat: 'preference', text: 'likes short circulars', ts: 5 }], text: 'circular', now: NOW });
-  assert.ok(u.some((i) => /Dumka/.test(i.text)) && !u.some((i) => /Ranchi/.test(i.text)));
+  assert.ok(u.some((i) => /Rampur/.test(i.text)) && !u.some((i) => /Ranchi/.test(i.text)));
   assert.equal(u.filter((i) => /short circulars/.test(i.text)).length, 1);
   const old = M.decayFacts([{ text: 'x', confidence: 0.3, at: '2025-01-01T00:00:00Z' }], NOW)[0];
   assert.ok(old.archived && old.confidence < 0.25);
@@ -71,8 +71,8 @@ test('verify: weekday, arithmetic, marks, udise, placeholders, S5', () => {
   assert.ok(V.check('45 out of 60 = 75%').ok);
   const paper = 'Maximum Marks: 80\n1. Define goodwill [2 marks]\n2. Explain [3 marks]\n3. Prepare account [5 marks]';
   assert.equal(V.check(paper).issues[0].code, 'marks');
-  assert.equal(V.check('UDISE: 20140300999', { udise: '20140300204' }).issues[0].code, 'udise');
-  assert.ok(V.check('UDISE 20140300204', { udise: '20140300204' }).ok);
+  assert.equal(V.check('UDISE: 12345678999', { udise: '12345678901' }).issues[0].code, 'udise');
+  assert.ok(V.check('UDISE 12345678901', { udise: '12345678901' }).ok);
   assert.equal(V.check('Subject: Leave\nDear [Name]', { document: true }).issues.map((i) => i.code).sort().join(), 'no-date,placeholder');
   assert.equal(V.check('call 9876543210').issues[0].code, 's5');
   assert.match(V.repairPrompt(bad.issues), /Monday|monday/);

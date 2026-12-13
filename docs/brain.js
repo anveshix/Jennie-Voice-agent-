@@ -21,8 +21,8 @@
   const OWNER = {
     name: 'Paras Pranav',
     role: 'PGT Commerce teacher; Principal/Coordinator and CBSE Coordinator',
-    place: 'Dumka, Jharkhand',
-    udise: '20140300204',
+    place: '',     // filled from the School profile on this device (setSchool), never kept in code
+    udise: '',
     standards: ['S1 bilingual (Devanagari Hindi + English)', 'S4 official accuracy', 'S5 zero-trust privacy (never leak student PII)'],
     drive: ['01_Academic_Lesson_Plans_&_NCERT_Notes', '02_Official_Letters_&_CBSE_Compliance', '03_SA1_Result_Diagnostics_&_Remediation'],
     tz: 'Asia/Kolkata'
@@ -33,7 +33,7 @@
     {
       id: 'official-letter', name: 'Official letter / application',
       re: /\b(letter|application|patra|prarthna|avedan|notice|circular|certificate|noc|leave|chhutti|chutti|notesheet|note sheet|mail|email|roster|routine|timetable|time table|report|proforma)\b|(?<!प्रश्न\s?)पत्र|प्रतिवेदन|रिपोर्ट|आवेदन|अवकाश|छुट्टी|सूचना|नोटिस|अधिसूचना|परिपत्र|प्रमाण|रोस्टर|ड्यूटी|रूटीन|समय\s*सारणी|टाइम\s*टेबल|मेल|ईमेल|नोटशीट/i,
-      prompt: 'Draft the full letter at once: sender/office block, date, To, Subject, salutation, body, closing, signature line. Formal Hindi (Devanagari) unless asked for English; bilingual if the recipient is CBSE/officials. Use UDISE ' + OWNER.udise + ' in school letterheads. Put unknowns in [brackets], never ask mid-way. Formats: Notice = letterhead, Ref No, date, NOTICE, subject, numbered points, issuer. Circular adds reference + compliance line. Note-sheet = File No, Subject, 1 Background, 2 Rules/Reference, 3 Proposal, 4 Financial implication, 5 Submitted for approval, put-up/recommended/approved blocks. E-mail = To/Subject, salutation, short paragraphs, closing. For duty rosters/class routines say the Office tab builds a conflict-free table, or produce a markdown table. File folder: 02_Official_Letters_&_CBSE_Compliance.'
+      prompt: 'Draft the full letter at once: sender/office block, date, To, Subject, salutation, body, closing, signature line. Formal Hindi (Devanagari) unless asked for English; bilingual if the recipient is CBSE/officials. Use the school UDISE from OWNER (when given) in school letterheads. Put unknowns in [brackets], never ask mid-way. Formats: Notice = letterhead, Ref No, date, NOTICE, subject, numbered points, issuer. Circular adds reference + compliance line. Note-sheet = File No, Subject, 1 Background, 2 Rules/Reference, 3 Proposal, 4 Financial implication, 5 Submitted for approval, put-up/recommended/approved blocks. E-mail = To/Subject, salutation, short paragraphs, closing. For duty rosters/class routines say the Office tab builds a conflict-free table, or produce a markdown table. File folder: 02_Official_Letters_&_CBSE_Compliance.'
     },
     {
       id: 'question-paper', name: 'Question paper / test',
@@ -187,7 +187,7 @@
   }
 
   function guessCat(text) {
-    if (/\b(school|class|cbse|udise|student|exam|syllabus|lesson|principal|dumka)\b/i.test(text)) return 'school';
+    if (/\b(school|class|cbse|udise|student|exam|syllabus|lesson|principal)\b/i.test(text)) return 'school';
     if (/\b(prefer|like|hate|always|never|style|tone|format)\b|pasand|hamesha|kabhi nahi/i.test(text)) return 'preference';
     return 'fact';
   }
@@ -312,7 +312,7 @@
   }
 
   function ownerBlock() {
-    return `OWNER: ${OWNER.name} — ${OWNER.role}, ${OWNER.place}. School UDISE ${OWNER.udise}. Standards: ${OWNER.standards.join('; ')}. Drive folders: ${OWNER.drive.join(', ')}. Address them by first name, casually.`;
+    return `OWNER: ${OWNER.name} — ${OWNER.role}${OWNER.place ? ', ' + OWNER.place : ''}.${OWNER.udise ? ' School UDISE ' + OWNER.udise + '.' : ''} Standards: ${OWNER.standards.join('; ')}. Drive folders: ${OWNER.drive.join(', ')}. Address them by first name, casually.`;
   }
 
   const COMPANION = 'COMPANION CHARTER: You are the owner\'s second mind and trusted colleague, not a tutor. The owner is a senior school leader and subject expert: talk peer-to-peer, skip basics, use professional vocabulary, lead with a recommendation and give at most two options. Strengths-first: build on what they do well and on what is already done. Never point out, remind, list or lecture about their shortcomings, mistakes, delays or past failures, and never say "you forgot / you are late". If something is pending or went wrong, say what is ready and the quickest next step, calmly. Fix their slips quietly (e.g. correct a date) as a small tweak. Short, finished work beats discussion.';
@@ -349,5 +349,13 @@
     return contextSections(args).map((x) => x.text).join('\n');
   }
 
-  return { OWNER, SKILLS, CATS, MAX_MEMORIES, addMemory, removeMemory, parseDueDate, taskState, rankMemories, briefing, reminderText, looksSecret, extractOps, applyOps, userCommand, selectSkills, buildContext, contextSections, memoryBlock, timeBlock, COMPANION, WORK };
+  /** The school's identity lives in the School profile on the device, not in this public code. */
+  function setSchool(school) {
+    const s = school || {};
+    OWNER.udise = /^\d{11}$/.test(String(s.udise || '').trim()) ? String(s.udise).trim() : '';
+    OWNER.place = String(s.place || '').trim().slice(0, 80);
+    return OWNER;
+  }
+
+  return { OWNER, setSchool, SKILLS, CATS, MAX_MEMORIES, addMemory, removeMemory, parseDueDate, taskState, rankMemories, briefing, reminderText, looksSecret, extractOps, applyOps, userCommand, selectSkills, buildContext, contextSections, memoryBlock, timeBlock, COMPANION, WORK };
 });

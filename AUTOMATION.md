@@ -30,7 +30,7 @@ Standing rules (`autonomy.addRule('gmail_send', {to:'staff@school.in'})`) skip a
 Send marks CSV with caption `/sa1 SA1 XI-Commerce`. Voice notes are transcribed (needs `AI_TRANSCRIPTION_MODEL`). Other text → chat.
 
 ## Safeguards
-- S1/S4/S5 gate (`automation/qa.js`): bilingual check, UDISE 20140300204 footer/validation, PII redaction. Failing QA stops the run.
+- S1/S4/S5 gate (`automation/qa.js`): bilingual check, UDISE footer/validation (from `SCHOOL_UDISE` in `.env`; skipped when unset), PII redaction. Failing QA stops the run.
 - Student marks: AES-256-GCM in `storage/automation.json`; raw CSV is dropped from run logs; outputs use roll numbers only.
 - Mail bodies are untrusted: only a never-sent draft is produced from them.
 - Runs persist; unfinished runs resume after restart; failures notify with `/retry <id>`.

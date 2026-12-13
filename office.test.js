@@ -4,18 +4,18 @@ const assert = require('node:assert');
 const O = require('./docs/office.js');
 const D = require('./docs/docs.js');
 const NOW = Date.parse('2026-11-22T05:00:00Z');
-const SCHOOL = { name: 'Dumka Public School', address: 'Dumka', affiliation: '3430001' };
+const SCHOOL = { name: 'Sunrise Public School', address: 'Rampur', affiliation: '3430001' };
 
 test('every document type builds without throwing, with letterhead + date', () => {
   const samples = {
-    notice: { subject: 'S', body: 'a\nb' }, circular: { subject: 'S', body: 'x' }, letter: { to: 'DEO\nDumka', subject: 'S', body: 'x' },
+    notice: { subject: 'S', body: 'a\nb' }, circular: { subject: 'S', body: 'x' }, letter: { to: 'DEO\nRampur', subject: 'S', body: 'x' },
     application: { subject: 'Leave', body: 'x', name: 'N' }, email: { to: 'a@b.c', subject: 'S', body: 'x' }, notesheet: { subject: 'S', proposal: 'p' },
     roster: { staff: 'A\nB', duties: 'Gate | 1' }, routine: { lessons: 'XI|Acc|P|3', periods: '6', daysCount: '5' }
   };
   O.TYPES.forEach((t) => {
     const r = O.build(t.id, samples[t.id], SCHOOL, NOW);
     assert.ok(r.text.length > 40, t.id);
-    if (!['email', 'application', 'notesheet'].includes(t.id)) assert.match(r.text, /DUMKA PUBLIC SCHOOL/, t.id);
+    if (!['email', 'application', 'notesheet'].includes(t.id)) assert.match(r.text, /SUNRISE PUBLIC SCHOOL/, t.id);
     assert.equal(r.counter, 1);
   });
   assert.match(O.build('notice', { subject: 'S', body: 'x' }, SCHOOL, NOW).text, /22 नवंबर 2026/);

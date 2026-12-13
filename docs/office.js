@@ -20,7 +20,7 @@
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const DAYS_HI = ['सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि'];
 
-  const SCHOOL_DEFAULT = { name: '', address: '', affiliation: '', udise: '20140300204', principal: 'Paras Pranav', designation: 'Principal', place: 'Dumka', counter: 0 };
+  const SCHOOL_DEFAULT = { name: '', address: '', affiliation: '', udise: '', principal: 'Paras Pranav', designation: 'Principal', place: '', counter: 0 };
 
   const LABELS = {
     hi: { subject: 'विषय', date: 'दिनांक', ref: 'संदर्भ सं.', to: 'सेवा में', sir: 'महोदय/महोदया,', yours: 'भवदीय,', notice: 'सूचना', circular: 'परिपत्र', copy: 'प्रतिलिपि', encl: 'संलग्नक', udise: 'यू-डायस', aff: 'संबद्धता सं.', issuedBy: 'जारीकर्ता', applicant: 'आवेदक', obed: 'आपका आज्ञाकारी,' },

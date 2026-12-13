@@ -12,8 +12,16 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const TERMS = ['UDISE 20140300204', 'CBSE', 'NCERT', 'SA1', 'SA2', 'PGT', 'APAAR', 'Dumka', 'Jharkhand', 'Jenni', 'परिपत्र', 'सूचना', 'पाठ योजना'];
-  const PROMPT = 'Hindi-English school talk. Terms: ' + TERMS.join(', ') + '.';
+  const TERMS = ['UDISE', 'CBSE', 'NCERT', 'SA1', 'SA2', 'PGT', 'APAAR', 'Jenni', 'परिपत्र', 'सूचना', 'पाठ योजना'];
+  /* The school's own UDISE and town help the recogniser, but they come from the
+     School profile on the device, so this public file names no school. */
+  const termsFor = (owner) => {
+    const o = owner || {};
+    const extra = [o.udise ? 'UDISE ' + o.udise : '', ...String(o.place || '').split(/[,;]/)].map((t) => t.trim()).filter(Boolean);
+    return TERMS.filter((t) => !(o.udise && t === 'UDISE')).concat(extra);
+  };
+  const promptFor = (owner) => 'Hindi-English school talk. Terms: ' + termsFor(owner).join(', ') + '.';
+  const PROMPT = promptFor();
 
   const RULES = [
     [/(?:\bu[\s.-]*dise\b|\byou[\s-]*dise\b|यू[\s-]*डाइस|यूडाइस|उडाइस|यू[\s-]*डाईस)/gi, 'UDISE'],
@@ -28,5 +36,5 @@
     return RULES.reduce((out, [re, to]) => out.replace(re, to), String(text || ''));
   }
 
-  return { TERMS, PROMPT, fix };
+  return { TERMS, PROMPT, termsFor, promptFor, fix };
 });
