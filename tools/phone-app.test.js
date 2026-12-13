@@ -1383,11 +1383,11 @@ function submit(window, text) {
   await wait(150);
   ok(b.$('sheet-office').hidden === false, 'Office tab opens the Office desk');
   ok(b.$('offType').options.length === 8, 'eight document types are offered', String(b.$('offType').options.length));
-  b.$('school_name').value = 'Dumka Public School'; b.$('btnSchoolSave').click();
+  b.$('school_name').value = 'Sunrise Public School'; b.$('btnSchoolSave').click();
   b.$('offType').value = 'notice'; b.$('offType').dispatchEvent(new b.window.Event('change'));
   b.$('off_subject').value = 'Sports Day'; b.$('off_body').value = 'Reach by 8:30\nWear uniform';
   b.$('btnOffMake').click();
-  ok(b.$('offOut').value.includes('DUMKA PUBLIC SCHOOL') && b.$('offOut').value.includes('1. Reach by 8:30'), 'notice is built with letterhead and numbered points');
+  ok(b.$('offOut').value.includes('SUNRISE PUBLIC SCHOOL') && b.$('offOut').value.includes('1. Reach by 8:30'), 'notice is built with letterhead and numbered points');
   b.$('btnOffMake').click();
   ok(/NTC\/2$/.test((b.$('offOut').value.match(/DP\/[^\s]+|DPS\/[^\s]+/) || [''])[0]) || /\/NTC\/2/.test(b.$('offOut').value), 'reference number increments per document');
   b.$('offType').value = 'roster'; b.$('offType').dispatchEvent(new b.window.Event('change'));

@@ -30,14 +30,14 @@ function fakeDrive({ schoolUploadFails = false } = {}) {
 test('createDoc uploads formatted HTML as a Google Doc into the school folder', async () => {
   const d = fakeDrive();
   const g = G.createGoogle({ getToken: async () => 'tok', fetchImpl: d.fetchImpl });
-  const html = DOCS.toFormalHtml('Notice', 'Subject: PTM\n\nSabhi abhibhavak aamantrit hain.', { name: 'Test School', udise: '20140300204' });
+  const html = DOCS.toFormalHtml('Notice', 'Subject: PTM\n\nSabhi abhibhavak aamantrit hain.', { name: 'Test School', udise: '12345678901' });
   const r = await g.createDoc({ title: 'Notice', html, folder: 'letters' });
   assert.equal(r.link, 'https://docs.google.com/document/d/DOC1');
   assert.equal(r.folder, '02_Official_Letters_&_CBSE_Compliance');
   assert.ok(!r.fallback);
   assert.match(d.uploads[0], /application\/vnd\.google-apps\.document/);
   assert.match(d.uploads[0], /F_LET/);
-  assert.match(d.uploads[0], /20140300204/);
+  assert.match(d.uploads[0], /12345678901/);
 });
 
 test('createDoc falls back to "Jenni Documents" when the school folder refuses', async () => {
@@ -49,7 +49,7 @@ test('createDoc falls back to "Jenni Documents" when the school folder refuses',
 });
 
 test('toFormalHtml escapes input and has a letterhead and signature block', () => {
-  const html = DOCS.toFormalHtml('<b>T</b>', 'Line <script>\n\nPrincipal', { name: 'S', udise: '20140300204' });
+  const html = DOCS.toFormalHtml('<b>T</b>', 'Line <script>\n\nPrincipal', { name: 'S', udise: '12345678901' });
   assert.ok(!/<script>/.test(html));
   assert.match(html, /UDISE/);
 });

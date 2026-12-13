@@ -4,7 +4,7 @@ const path = require('node:path');
 const { parseMarks, analyze } = require('./analysis.js');
 const qa = require('./qa.js');
 
-const SCHOOL = 'Dumka, Jharkhand';
+const SCHOOL = String(process.env.SCHOOL_NAME || process.env.SCHOOL_PLACE || '').trim();
 
 function createRecipes({ store, tasks, qaCheck = qa.check, llm, connections, google, outDir, notify, now = () => Date.now() }) {
   const ask = async (system, user) => {
@@ -41,7 +41,7 @@ function createRecipes({ store, tasks, qaCheck = qa.check, llm, connections, goo
       { id: 'circular', action: 'draft', run: async ({ input, out }) => {
         const a = out.analyze, exam = input.exam || 'SA1', cls = input.classLabel || '';
         const drafted = await ask('Write a short bilingual (Hindi Devanagari + English) school circular for CBSE school staff on result review and remedial teaching. No student names or personal data.', `${exam} ${cls}\n${summaryLines(a)}\nPlan:\n${out.remedial}`);
-        const body = drafted || `परिपत्र / CIRCULAR\n${SCHOOL}\nDate / दिनांक: ${dateStr()}\n\nविषय / Subject: ${exam} ${cls} परिणाम समीक्षा एवं उपचारात्मक शिक्षण / Result review and remedial teaching\n\nसभी शिक्षकों को सूचित किया जाता है कि ${exam} का परिणाम विश्लेषण पूर्ण हो गया है।\nAll teachers are informed that the ${exam} result analysis is complete.\n\n${summaryLines(a)}\n\n${out.remedial}\n\nप्राचार्य / Principal`;
+        const body = drafted || `परिपत्र / CIRCULAR\n${SCHOOL ? SCHOOL + '\n' : ''}Date / दिनांक: ${dateStr()}\n\nविषय / Subject: ${exam} ${cls} परिणाम समीक्षा एवं उपचारात्मक शिक्षण / Result review and remedial teaching\n\nसभी शिक्षकों को सूचित किया जाता है कि ${exam} का परिणाम विश्लेषण पूर्ण हो गया है।\nAll teachers are informed that the ${exam} result analysis is complete.\n\n${summaryLines(a)}\n\n${out.remedial}\n\nप्राचार्य / Principal`;
         const names = (store.getSecure(`marks:${slug(exam)}:${slug(cls || 'class')}`) || { students: [] }).students.map((s) => s.name).filter(Boolean);
         const r = qaCheck(body, { kind: 'circular', names });
         if (!r.ok) throw fatal(`QA failed: ${r.issues.map((i) => `${i.std} ${i.msg}`).join('; ')}`);

@@ -1,4 +1,5 @@
 'use strict';
+process.env.SCHOOL_UDISE = '12345678901';   // a sample code, set before qa.js reads it
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -36,7 +37,7 @@ test('qa: bilingual, UDISE footer, wrong UDISE, PII redaction', () => {
   const ok = check('सूचना / Notice: school closed', { kind: 'notice' });
   assert.ok(ok.ok && ok.text.includes(UDISE));
   assert.ok(!check('Only English', { kind: 'circular' }).ok);
-  assert.ok(!check('सूचना notice UDISE 20140300999', { kind: 'notice' }).ok);
+  assert.ok(!check('सूचना notice UDISE 12345678999', { kind: 'notice' }).ok);
   const r = check('Call 9876543210 Aadhaar 1234 5678 9012 for Asha Kumari. सूचना notice', { kind: 'notice', names: ['Asha Kumari'] });
   assert.ok(!/9876543210|1234 5678|Asha/.test(r.text));
   assert.equal(redactPII('otp is 123456').text, '[redacted]');

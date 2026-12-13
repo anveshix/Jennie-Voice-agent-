@@ -72,3 +72,14 @@ test('secrets said by mistake are never remembered', () => {
   for (const t of ['mera ATM PIN 4821 hai', 'OTP 552910 hai', 'password: School@123']) assert.ok(BRAIN.looksSecret(t), t);
   assert.ok(!BRAIN.looksSecret('principal ko circular PDF me chahiye'));
 });
+
+test('the public code names no school: UDISE and place come from the School profile', () => {
+  assert.equal(BRAIN.OWNER.udise, '');
+  assert.equal(BRAIN.OWNER.place, '');
+  assert.doesNotMatch(BRAIN.buildContext ? String(BRAIN.SKILLS.map((s) => s.prompt).join(' ')) : '', /\d{11}/);
+  BRAIN.setSchool({ udise: '12345678901', place: 'Rampur' });
+  assert.equal(BRAIN.OWNER.udise, '12345678901');
+  BRAIN.setSchool({ udise: 'not-a-code', place: '' });
+  assert.equal(BRAIN.OWNER.udise, '', 'only an 11-digit UDISE is used');
+  BRAIN.setSchool({});
+});

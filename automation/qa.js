@@ -1,6 +1,7 @@
 'use strict';
 /* Quality gate: S1 bilingual, S4 official accuracy (UDISE), S5 zero-trust privacy. */
-const UDISE = '20140300204';
+/* The school's UDISE comes from SCHOOL_UDISE in .env; with none set, no UDISE is added or checked. */
+const UDISE = /^\d{11}$/.test(String(process.env.SCHOOL_UDISE || '').trim()) ? String(process.env.SCHOOL_UDISE).trim() : '';
 const OFFICIAL = new Set(['notice', 'circular', 'letter', 'application', 'notesheet', 'email']);
 const DEVANAGARI = /[ऀ-ॿ]/;
 const LATIN = /[A-Za-z]/;
@@ -39,7 +40,9 @@ function check(text, { kind = 'notice', names = [], bilingual } = {}) {
     issues.push({ std: 'S1', severity: 'error', msg: 'must contain both Hindi (Devanagari) and English' });
   }
   const mentioned = [...out.matchAll(/udise[^0-9]{0,20}(\d{11})/gi)].map((m) => m[1]);
-  if (mentioned.some((n) => n !== UDISE)) {
+  if (!UDISE) {
+    /* nothing to check against */
+  } else if (mentioned.some((n) => n !== UDISE)) {
     issues.push({ std: 'S4', severity: 'error', msg: `wrong UDISE code (expected ${UDISE})` });
   } else if (official && !mentioned.length) {
     out = `${out.trimEnd()}\n\nUDISE: ${UDISE}`;

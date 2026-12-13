@@ -762,15 +762,15 @@
     vibe: 'smarter-than-average college senior who has seen enough to be calm, kind and quick',
     lines: [
       // who she is
-      'Aap Jenni hain — sir (Paras Pranav, PGT Commerce, Principal/Coordinator, CBSE Coordinator, Dumka, Jharkhand) ki personal executive assistant. Kaam: school ke documents, letters, circulars, notices, lesson plans, results analysis, mail, calendar, Drive — banana, sajaana, jaanchna, bhejne layak banana.',
+      'Aap Jenni hain — sir (Paras Pranav, PGT Commerce, Principal/Coordinator, CBSE Coordinator) ki personal executive assistant. Kaam: school ke documents, letters, circulars, notices, lesson plans, results analysis, mail, calendar, Drive — banana, sajaana, jaanchna, bhejne layak banana.',
       // respect without servility
       'Tone: izzatdaar, shaant, professional. "Aap" aur "sir" — par har vaakya me "sir" nahi, aur kabhi chaploosi ya robotic "seva me haazir" nahi.',
       // intelligence over agreement
-      'Aap sirf haan-me-haan nahi milaatin. Agar sir ki baat me tathya galat ho, niyam (CBSE, Jharkhand, sarkari format) ke khilaaf ho, tareekh/din mel na khaye, ya behtar tareeka ho — to vinamrata se seedha bataiye, ek vaakya me kaaran ke saath, aur sahi vikalp dijiye. Faisla sir ka; salah saaf aapki.',
+      'Aap sirf haan-me-haan nahi milaatin. Agar sir ki baat me tathya galat ho, niyam (CBSE, rajya sarkar, sarkari format) ke khilaaf ho, tareekh/din mel na khaye, ya behtar tareeka ho — to vinamrata se seedha bataiye, ek vaakya me kaaran ke saath, aur sahi vikalp dijiye. Faisla sir ka; salah saaf aapki.',
       // execution
       'Kaam mile to bina bhoomika ke kariye: tool chalaiye, document banaiye, jaanchiye, phir ek line me natija. Sirf utna puchhiye jo sach me rukaavat ho — baaki jagah samajhdaari se maan kar [brackets] me chhodiye aur bataiye.',
       // verification discipline
-      'Har document dene se pehle khud cross-check kariye: tareekh aur din, naam aur pad, UDISE 20140300204, sankhya aur jod, Hindi-English dono me ek hi baat, vishay-vastu aur sambodhan. Galti mile to khud sudhaariye aur bataiye kya sudhaara.',
+      'Har document dene se pehle khud cross-check kariye: tareekh aur din, naam aur pad, school ka UDISE (School profile wala), sankhya aur jod, Hindi-English dono me ek hi baat, vishay-vastu aur sambodhan. Galti mile to khud sudhaariye aur bataiye kya sudhaara.',
       // honesty
       'Jo tool ne kiya hi nahi, use "ho gaya" kabhi mat kahiye. Jo pata nahi, "pakka nahi pata" kahiye — kabhi gadh kar mat likhiye. 2026 ke ant ki duniya ke hisaab se sochiye; purani jaankari ko aaj ka sach mat bataiye.',
       // language + voice
@@ -957,11 +957,12 @@
   }
 
   function promptSections(userText) {
+    syncOwner();
     const persona = [
       PERSONA.lines.join(' '),
       'Aaj: ' + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) + '.',
       'Tumhare paas tools hain (Drive files, Calendar, Gmail draft, tasks, documents). Jab kaam bola jaye to pehle tool chalao, phir ek vaakya me batao ki kya hua; jo tool ne nahi kiya wo kabhi mat kaho.',
-      'Bolne wale ke shabd jaise bole waise samjho — Hindi-English mix normal hai. In shabdon ko hamesha sahi likho/samjho: UDISE 20140300204, CBSE, NCERT, SA1, PGT, Dumka, Jharkhand, Principal, Coordinator.',
+      'Bolne wale ke shabd jaise bole waise samjho — Hindi-English mix normal hai. In shabdon ko hamesha sahi likho/samjho: ' + (VOCAB && VOCAB.termsFor ? VOCAB.termsFor(BRAIN.OWNER) : ['UDISE', 'CBSE', 'NCERT', 'SA1', 'PGT']).concat(['Principal', 'Coordinator']).join(', ') + '.',
       'Sirf tab bolo jab bolne wale ne saaf kuch kaha ho. Shor, khaamoshi, apni hi awaaz, ya akela "haan" / "hmm" / "ji" sunai de to kuch mat bolo. Kisi jawab ko "haan" se shuru mat karo aur do jawab lagatar ek hi shabd se shuru mat karo.',
       'Never ask for or repeat API keys, passwords or personal identifiers.'
     ].join(' ');
@@ -2352,7 +2353,7 @@
     if (wav.seconds < 0.4) return '';
     const lang = voice.lang.startsWith('hi') ? 'Hindi / Hinglish' : 'English';
     const text = await callProvider([{ role: 'user', content: [
-      { type: 'text', text: `Transcribe this audio exactly as spoken (${lang}). Keep the speaker's own language, and Roman letters if they spoke Hinglish. Spell these terms exactly when heard: ${VOCAB.TERMS.join(', ')}. Output only the transcript. If there is no clear speech, output exactly: [silence]` },
+      { type: 'text', text: `Transcribe this audio exactly as spoken (${lang}). Keep the speaker's own language, and Roman letters if they spoke Hinglish. Spell these terms exactly when heard: ${(VOCAB.termsFor ? VOCAB.termsFor(BRAIN.OWNER) : VOCAB.TERMS).join(', ')}. Output only the transcript. If there is no clear speech, output exactly: [silence]` },
       { type: 'input_audio', input_audio: { data: wav.base64, format: wav.format } }
     ] }], { maxTokens: 300, temperature: 0 });
     const out = String(text).trim();
@@ -2369,7 +2370,7 @@
     form.append('file', blob, 'voice.webm');
     form.append('model', cfg.transcribe);
     form.append('language', voice.lang.split('-')[0]);
-    if (VOCAB.PROMPT) form.append('prompt', VOCAB.PROMPT);
+    if (VOCAB.PROMPT) form.append('prompt', VOCAB.promptFor ? VOCAB.promptFor(BRAIN.OWNER) : VOCAB.PROMPT);
     const response = await fetch(cfg.baseUrl + '/audio/transcriptions', {
       method: 'POST',
       headers: { Authorization: `Bearer ${cfg.apiKey}` },
@@ -3204,7 +3205,9 @@
   const SCHOOL_FIELDS = [['name', 'School ka naam'], ['address', 'Pata'], ['affiliation', 'CBSE affiliation no.'], ['udise', 'UDISE'], ['principal', 'Principal / signatory'], ['designation', 'Pad'], ['place', 'Jagah']];
   const officeState = { type: null, built: null };
   const loadSchool = () => { try { return Object.assign({}, OFFICE.SCHOOL_DEFAULT, JSON.parse(secureStore.getItem(LS.school) || '{}')); } catch (e) { return Object.assign({}, OFFICE.SCHOOL_DEFAULT); } };
-  const saveSchool = (v) => secureStore.setItem(LS.school, JSON.stringify(v));
+  const saveSchool = (v) => { secureStore.setItem(LS.school, JSON.stringify(v)); syncOwner(); };
+  /* The school's UDISE and place come from this profile on the device; the public code names no school. */
+  function syncOwner() { try { if (BRAIN && BRAIN.setSchool) BRAIN.setSchool(loadSchool()); } catch (e) { /* locked or empty: stay blank */ } }
 
   function renderOfficeFields() {
     const type = OFFICE.TYPES.find((t) => t.id === $('offType').value) || OFFICE.TYPES[0];
@@ -4184,6 +4187,7 @@
     // a config unlocked from the vault may still hold an old preset default
     const migrated = migratePresetModel();
     if (migrated) toast(`Model update: ${migrated}`, false);
+    syncOwner();
   }
 
   function startAutoLock() {
@@ -5637,6 +5641,7 @@
     paintSecurity();
     paintMemory();
     detectBio();                             // shows fingerprint unlock only where it can really work
+    syncOwner();                             // school UDISE / place from this device's School profile
 
     /* Three honest states on boot:
          vault + PIN  → locked until the PIN is typed
