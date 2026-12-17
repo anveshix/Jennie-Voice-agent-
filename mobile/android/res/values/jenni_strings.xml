@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jenni_bubble_channel">Floating bubble</string>
+    <string name="jenni_bubble_channel_desc">Jenni का bubble हर ऐप के ऊपर (Keeps the floating bubble on screen)</string>
+    <string name="jenni_bubble_note_title">Jenni bubble चालू है (Bubble on)</string>
+    <string name="jenni_bubble_note_text">Bubble टैप करें और बोलें · यहाँ टैप = Jenni खोलें</string>
+    <string name="jenni_action_speak">बोलो (Speak)</string>
+    <string name="jenni_action_stop">बंद करो (Turn off)</string>
+    <string name="jenni_bubble_off_toast">Bubble बंद — Jenni ऐप से फिर चालू करें</string>
+    <string name="jenni_copied">Copy हो गया (Copied)</string>
+
+    <string name="jenni_panel_listening">सुन रही हूँ… (Listening)</string>
+    <string name="jenni_panel_speak">बोलिए… (Speak now)</string>
+    <string name="jenni_panel_thinking">समझ रही हूँ… (Working)</string>
+    <string name="jenni_panel_ready">तैयार — भेजें, बदलें या copy करें (Ready)</string>
+    <string name="jenni_panel_nothing">कुछ सुनाई नहीं दिया — 🎤 फिर दबाएँ (Didn\'t catch that)</string>
+    <string name="jenni_panel_network">इंटरनेट धीमा है — 🎤 फिर दबाएँ (Network problem)</string>
+    <string name="jenni_panel_busy">माइक कहीं और चल रहा है — थोड़ी देर बाद (Mic busy)</string>
+    <string name="jenni_panel_error">सुनने में दिक्कत — 🎤 फिर दबाएँ (Try again)</string>
+    <string name="jenni_panel_placeholder">आपकी बात यहाँ दिखेगी… (Your words appear here)</string>
+    <string name="jenni_panel_send">Jenni से करवाओ</string>
+    <string name="jenni_panel_edit">✎ बदलो</string>
+    <string name="jenni_panel_copy">Copy</string>
+    <string name="jenni_panel_close">बंद करें (Close)</string>
+    <string name="jenni_panel_retry">फिर से सुनें (Listen again)</string>
+    <string name="jenni_panel_lang">भाषा बदलें (Switch language)</string>
+
+    <string name="jenni_widget_title">Jenni</string>
+    <string name="jenni_widget_sub_off">टैप करके बोलिए (Tap to speak)</string>
+    <string name="jenni_widget_sub_on">Bubble चालू · टैप करके बोलिए</string>
+    <string name="jenni_widget_desc">Jenni — बोलो, लिखो, bubble (Speak, type, bubble)</string>
+    <string name="jenni_widget_mic_desc">Jenni mic — एक टैप में बोलो (One-tap mic)</string>
+    <string name="jenni_widget_type">लिखो (Type)</string>
+    <string name="jenni_widget_bubble">Bubble</string>
+    <string name="jenni_widget_mic">बोलो (Speak)</string>
+
+    <string name="jenni_tile_label">Jenni बोलो</string>
+    <string name="jenni_tile_sub">Voice</string>
+</resources>

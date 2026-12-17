@@ -153,8 +153,13 @@
     <div class="suggest" id="suggestStrip" hidden aria-label="Jenni ke suggestions"></div>
     <div class="chat__inner" id="messages" aria-live="polite" aria-relevant="additions"></div>
     <div class="chat__empty" id="chatEmpty">
-      <div class="chat__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2"/></svg></div>
-      <p class="chat__emptyTitle">Boliye</p>
+      <!-- Home: painted by home.js (greeting, voice orb, status, quick starts, bubble + widget switches) -->
+      <div class="home" id="home">
+        <button type="button" class="home__orb" data-home="voice" aria-label="टैप करके बोलिए (Tap to speak)">
+          <span class="home__core" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        </button>
+        <p class="home__cta">टैप करके बोलिए <span>(Tap to speak)</span></p>
+      </div>
     </div>
   </main>
 
@@ -577,12 +582,16 @@
           <h3 class="sheet__sub">7. Bot</h3>
           <label class="toggle-row" for="botToggle">
             <span>
-              <strong>Screen par floating bot</strong>
-              <span class="card__meta">Kahin bhi khincho, tap karke bolo</span>
+              <strong id="botToggleTitle">Screen par floating bot</strong>
+              <span class="card__meta" id="botToggleMeta">Kahin bhi khincho, tap karke bolo</span>
             </span>
             <input type="checkbox" id="botToggle" class="switch">
           </label>
-          <p class="field-hint">Pakad kar khincho — kinare se chipak jayega. Tap = bolo.</p>
+          <p class="field-hint" id="botToggleHint">Pakad kar khincho — kinare se chipak jayega. Tap = bolo.</p>
+          <div class="row row--wrap" id="nativeWidgetRow" hidden>
+            <button class="btn btn--small" type="button" id="btnPinWidget">Home screen widget jodo (Add widget)</button>
+            <button class="btn btn--small" type="button" id="btnPinMicWidget">Chhota mic widget (Mic widget)</button>
+          </div>
       
           <h3 class="sheet__sub">8. Backup</h3>
           <div class="row row--wrap">
@@ -660,6 +669,8 @@
 <script src="./session.js"></script>
 <script src="./biometric.js"></script>
 <script src="./vocab.js"></script>
+<script src="./native.js"></script>
+<script src="./home.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>
