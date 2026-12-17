@@ -14,7 +14,7 @@ test('native: unknown kinds and empty text are dropped, text is cleaned and capp
   assert.equal(N.normalize({ kind: 'shell', text: 'rm -rf' }), null);
   assert.equal(N.normalize({ kind: 'text', text: '   ' }), null);
   assert.equal(N.normalize(null), null);
-  assert.deepEqual(N.normalize({ kind: 'TEXT', text: '  kal   10 baje\n yaad dilana ' }), { kind: 'text', text: 'kal 10 baje yaad dilana' });
+  assert.deepEqual(N.normalize({ kind: 'TEXT', text: '  kal   10 baje\n yaad dilana ' }), { kind: 'text', text: 'kal 10 baje yaad dilana', at: 0 });
   assert.equal(N.normalize({ kind: 'text', text: 'x'.repeat(9000) }).text.length, N.MAX_TEXT);
 });
 
@@ -139,4 +139,16 @@ test('home: render reports taps through one listener, however often it repaints'
   el.querySelector('[data-home="action"][data-id="lesson"]').click();
   el.querySelector('.home__core').click();
   assert.deepEqual(seen, ['2-action:lesson', '2-voice:']);
+});
+
+test('native: a request that waited over 10 minutes is never sent by itself', () => {
+  const t0 = 1_700_000_000_000;
+  const old = { kind: 'text', text: 'sabko bhejo', at: t0 };
+  const later = t0 + N.STALE_MS + 1;
+  assert.deepEqual(N.plan(old, { hasKey: true, now: t0 + 1000 }), { do: 'send', text: 'sabko bhejo' });
+  assert.deepEqual(N.plan(old, { hasKey: true, now: later }), { do: 'edit', text: 'sabko bhejo', stale: true });
+  assert.deepEqual(N.plan({ kind: 'voice', at: t0 }, { hasKey: true, now: later }), { do: 'home', text: '', stale: true }, 'an old "listen" does not open the mic');
+  assert.equal(N.plan(old, { hasKey: true, locked: true, now: later }).do, 'wait', 'still waits while locked');
+  assert.equal(N.plan({ kind: 'text', text: 'x' }, { hasKey: true, now: later }).do, 'send', 'no time stamp: no stale check');
+  assert.equal(N.isStale({ at: 'junk' }, later), false);
 });

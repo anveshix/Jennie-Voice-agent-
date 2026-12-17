@@ -3461,6 +3461,12 @@
      Google returns to docs/oauth.html, which bounces the token to in.jenni.agent://oauth. */
   const OAUTH_REDIRECT = 'https://anveshix.github.io/Jennie-Voice-agent-/docs/oauth.html';
   let nativeAuth = null;
+  /** Unguessable OAuth state, so another app cannot slip its own token in. */
+  function randomState() {
+    const bytes = new Uint8Array(24);
+    (window.crypto || crypto).getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
   function storeToken(params) {
     const token = params.get('access_token');
     if (!token) throw new Error(params.get('error') === 'access_denied' ? 'Google ne permission nahi di.' : 'Google connect nahi hua.');
@@ -3473,7 +3479,7 @@
     const app = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
     if (!app || !app.addListener) return Promise.reject(new Error('Is APK me Google sign-in nahi hai — naya APK banaiye ya Chrome me Jenni kholiye.'));
     if (nativeAuth) return nativeAuth.promise;
-    const nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const nonce = randomState();
     const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
       client_id: state.drive.clientId, redirect_uri: OAUTH_REDIRECT, response_type: 'token',
       scope: GOOGLE ? GOOGLE.scopeString(Boolean(state.drive.extended)) : DRIVE_SCOPE,
@@ -3489,7 +3495,9 @@
       const link = String((event && event.url) || '');
       if (!link.startsWith('in.jenni.agent://oauth')) return;
       const params = new URLSearchParams(link.split('#')[1] || link.split('?')[1] || '');
-      if (params.get('state') !== nonce) { done(settle.reject, new Error('Google ka jawab is request ka nahi tha. Phir koshish kariye.')); return; }
+      // A reply for another request (or one another app made up) is ignored;
+      // the real one can still arrive.
+      if (params.get('state') !== nonce) return;
       try { done(settle.resolve, storeToken(params)); } catch (error) { done(settle.reject, error); }
     })).then((h) => { handle = h; (window.jenniOpenExternal || ((u) => { window.location.href = u; }))(url); });
     return promise;
@@ -5201,8 +5209,9 @@
     const locked = isLockedNow();
     const waiting = [];
     native.queue.splice(0).forEach((item) => {
-      const step = NATIVE_API.plan(item, { locked, hasKey: hasVoiceKey() });
+      const step = NATIVE_API.plan(item, { locked, hasKey: hasVoiceKey(), now: now() });
       if (step.do === 'wait') { waiting.push(item); return; }
+      if (step.stale && step.text) toast('Yeh baat purani hai — dekh kar bhejo (Older request: check, then send)');
       if (step.do === 'none' || step.do === 'home') return;
       if (step.do === 'bubble') { enableBubble(); return; }
       closeSheets();

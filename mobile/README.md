@@ -34,8 +34,10 @@ API key is not in the export, so paste it again.
 `.github/workflows/android.yml` runs on every PR and on main:
 `npx cap add android` (Capacitor 8.7.1) → `node mobile/android/patch.mjs`
 (copies the Java code and resources, patches the manifest, theme, splash and
-version) → `./gradlew assembleDebug` → artifact **Jenni-apk**. On main it also
-refreshes the **android-latest** release with `Jenni.apk`.
+version) → `./gradlew assembleRelease` (a release build, not debuggable,
+signed with the debug key) → artifact **Jenni-apk**. On main a separate small
+job, the only one allowed to write, refreshes the **android-latest** release
+with `Jenni.apk`.
 
 If the repository secret `JENNI_DEBUG_KEYSTORE` (a base64 debug keystore,
 alias `androiddebugkey`, password `android`) is set, every build is signed with
@@ -44,7 +46,15 @@ the same key, so each new APK installs over the previous one.
 ## Safety (सुरक्षा)
 
 - The AI key stays inside the web app's PIN vault. The bubble only **hands over
-  words**; Jenni still asks for the PIN after the app was hidden, then runs them.
+  words**; if a PIN is set, a request waits for the PIN and runs right after it.
+- A request that waited more than 10 minutes is never sent by itself: its words
+  land in the message box for you to check (पुरानी बात पहले दिखेगी, खुद नहीं जाएगी).
+- No backups (बैकअप नहीं): keys, chats and the Google token are kept out of Google
+  cloud backup and phone-to-phone copy. Use Jenni's own Export before changing phones.
+- Release build: not debuggable, so a USB cable cannot be used to read Jenni's
+  storage.
+- The notification's **Speak** button asks for the phone unlock first, and the
+  bubble never listens behind the lock screen.
 - Widgets, the tile and the notification open Jenni with a random per-install
   token; Jenni ignores any request without it, so other apps cannot make it send
   anything.

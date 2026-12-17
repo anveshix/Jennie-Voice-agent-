@@ -19,12 +19,13 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # only the push-to-main step uses it, to refresh the release
+      contents: read    # the build never needs to write; publishing is its own job below
     env:
       CAP_VERSION: 8.7.1          # Capacitor 9 needs Node 24; 8.x is tested with this project
       CAP_APP_VERSION: 8.1.2
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
@@ -56,11 +57,13 @@ jobs:
           fi
 
       - run: npx cap sync android
-      - run: cd android && ./gradlew assembleDebug --no-daemon --stacktrace
+      # Release build: not debuggable, so no USB `run-as` into Jenni's storage.
+      # patch.mjs signs it with the same key as before, so updates still install.
+      - run: cd android && ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Name the APK
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk Jenni.apk
+          cp android/app/build/outputs/apk/release/app-release.apk Jenni.apk
           ls -l Jenni.apk
           sha256sum Jenni.apk | tee Jenni.apk.sha256
           echo "APK size: $(du -h Jenni.apk | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
@@ -72,11 +75,22 @@ jobs:
             Jenni.apk
             Jenni.apk.sha256
 
-      - name: Refresh the android-latest release (main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  release:
+    # Only after a push to main, and only this small job can write to the repo.
+    needs: apk
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Jenni-apk }
+      - name: Refresh the android-latest release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          sha256sum -c Jenni.apk.sha256
           gh release delete android-latest --yes --cleanup-tag || true
           gh release create android-latest Jenni.apk Jenni.apk.sha256 \
             --target "$GITHUB_SHA" \

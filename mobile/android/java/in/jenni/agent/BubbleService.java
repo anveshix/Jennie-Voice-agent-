@@ -1,6 +1,7 @@
 package in.jenni.agent;
 
 import android.animation.ValueAnimator;
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -134,7 +135,8 @@ public class BubbleService extends Service {
         running = true;
         showBubble();
         JenniWidget.refreshAll(this);
-        if (ACTION_LISTEN.equals(action)) main.postDelayed(this::openPanelAndListen, 120);
+        // Never listen behind the lock screen: the panel would be hidden there.
+        if (ACTION_LISTEN.equals(action) && !phoneLocked()) main.postDelayed(this::openPanelAndListen, 120);
         return START_STICKY;
     }
 
@@ -178,10 +180,22 @@ public class BubbleService extends Service {
                 .setOngoing(true)
                 .setShowWhen(false)
                 .setColor(0xFF4F8CFF)
-                .addAction(new Notification.Action.Builder(null, getString(R.string.jenni_action_speak), listen).build())
+                .addAction(speakAction(listen))
                 .addAction(new Notification.Action.Builder(null, getString(R.string.jenni_action_stop), stop).build());
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         return b.build();
+    }
+
+    /** "Speak" on the notification: on a locked phone it first asks for the unlock. */
+    private Notification.Action speakAction(PendingIntent listen) {
+        Notification.Action.Builder a = new Notification.Action.Builder(null, getString(R.string.jenni_action_speak), listen);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) a.setAuthenticationRequired(true);
+        return a.build();
+    }
+
+    private boolean phoneLocked() {
+        KeyguardManager k = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        return k != null && k.isKeyguardLocked();
     }
 
     /**

@@ -9,6 +9,7 @@ import android.util.Base64;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
@@ -98,15 +99,25 @@ public final class Handoff {
 
     /** MainActivity calls this for every intent; only our own token is accepted. */
     static boolean acceptIntent(Context ctx, Intent intent) {
-        if (intent == null || !intent.hasExtra(EXTRA_KIND)) return false;
-        String kind = intent.getStringExtra(EXTRA_KIND);
-        String text = intent.getStringExtra(EXTRA_TEXT);
-        String given = intent.getStringExtra(EXTRA_TOKEN);
-        intent.removeExtra(EXTRA_KIND);
-        intent.removeExtra(EXTRA_TEXT);
-        intent.removeExtra(EXTRA_TOKEN);
+        if (intent == null) return false;
+        String kind, text, given;
+        try {
+            // Another app can start MainActivity with junk extras (a broken
+            // Parcelable makes reading them throw). Reading them must never
+            // crash Jenni: anything odd is simply ignored.
+            if (!intent.hasExtra(EXTRA_KIND)) return false;
+            kind = intent.getStringExtra(EXTRA_KIND);
+            text = intent.getStringExtra(EXTRA_TEXT);
+            given = intent.getStringExtra(EXTRA_TOKEN);
+            intent.removeExtra(EXTRA_KIND);
+            intent.removeExtra(EXTRA_TEXT);
+            intent.removeExtra(EXTRA_TOKEN);
+        } catch (RuntimeException badExtras) {
+            return false;
+        }
         if (given == null) return false;
-        boolean same = MessageDigest.isEqual(given.getBytes(), token(ctx).getBytes());
+        byte[] mine = token(ctx).getBytes(StandardCharsets.UTF_8);
+        boolean same = MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8), mine);
         return same && push(ctx, kind, text);
     }
 

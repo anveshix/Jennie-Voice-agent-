@@ -6,6 +6,7 @@
  *   • AndroidManifest (permissions, components, Google sign-in return link)
  *   • dark theme + a calm splash (five blue bars on dark, no big blue disc)
  *   • versionCode from CI so a new APK installs over the old one
+ *   • security: no backups of Jenni's storage; a non-debuggable release build
  *
  * Run from the repo root after `npx cap add android`:  node mobile/android/patch.mjs
  * Every step checks that it changed what it meant to change, and stops the
@@ -81,6 +82,10 @@ const queries = [
   '    </queries>'
 ].join('\n');
 m = once(m, '    <application', perms + '\n' + queries + '\n\n    <application', 'permissions');
+
+// Keys, the PIN vault and the Google token live in the WebView's storage:
+// keep them out of cloud backups and phone-to-phone copies.
+m = once(m, 'android:allowBackup="true"', 'android:allowBackup="false"\n        android:fullBackupContent="false"\n        android:dataExtractionRules="@xml/jenni_no_backup"', 'no backups');
 
 m = once(m, 'android:name=".MainActivity"',
   'android:name=".MainActivity"\n            android:screenOrientation="portrait"\n            android:windowSoftInputMode="adjustResize"',
@@ -184,12 +189,16 @@ const code = Math.max(1, parseInt(process.env.JENNI_VERSION_CODE || '1', 10) || 
 const name = String(process.env.JENNI_VERSION_NAME || ('1.' + code)).replace(/[^\w.\-]/g, '');
 g = once(g, /versionCode \d+/.exec(g) ? /versionCode \d+/.exec(g)[0] : 'versionCode 1', 'versionCode ' + code, 'versionCode');
 g = once(g, /versionName "[^"]*"/.exec(g) ? /versionName "[^"]*"/.exec(g)[0] : 'versionName "1.0"', 'versionName "' + name + '"', 'versionName');
+// A release build (not debuggable: no `adb run-as` into Jenni's storage),
+// signed with the same key the debug build used, so updates still install.
+g = once(g, 'minifyEnabled false', 'minifyEnabled false\n            signingConfig signingConfigs.debug', 'release signing');
 fs.writeFileSync(gradlePath, g);
 
 /* 5. sanity: what the build will rely on */
 const must = [
   [manifestPath, 'SYSTEM_ALERT_WINDOW'], [manifestPath, 'android:scheme="in.jenni.agent"'],
   [manifestPath, 'PROPERTY_SPECIAL_USE_FGS_SUBTYPE'], [manifestPath, 'jenni_widget_mic_info'],
+  [manifestPath, 'android:allowBackup="false"'], [gradlePath, 'signingConfig signingConfigs.debug'],
   [stylesPath, 'windowSplashScreenAnimatedIcon'], [stylesPath, 'statusBarColor'],
   [path.join(javaOut, 'in', 'jenni', 'agent', 'MainActivity.java'), 'registerPlugin(JenniNativePlugin.class)']
 ];
