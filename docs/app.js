@@ -87,6 +87,8 @@
   const LIVE = window.JENNI_LIVE || null;               // Gemini native-audio full-duplex transport
   const CMD = window.JENNI_COMMANDS || null;            // local text + voice commands (no model, works offline)
   const BIO = window.JENNI_BIO || null;                 // fingerprint / face unlock that wraps the PIN
+  const NATIVE_API = window.JENNI_NATIVE || null;       // Android app: floating bubble, widgets, quick tile
+  const HOME = window.JENNI_HOME || null;               // the start screen shown while the chat is empty
 
   /* Long-term memory and learned skills. Both are plain localStorage data, so
      they show up in the UI, survive reloads and vanish on "Erase everything".
@@ -1353,6 +1355,7 @@
     wrap.innerHTML = '';
     const empty = $('chatEmpty');
     if (empty) empty.hidden = state.chat.length > 0;
+    if (state.chat.length === 0) paintHome();
 
     state.chat.forEach((message) => {
       wrap.appendChild(messageNode(message));
@@ -2956,6 +2959,7 @@
     if (voice.recognition) voice.recognition.lang = voice.lang;
     voice.ttsVoice = pickVoice(voice.lang);
     toast(voice.lang === 'hi-IN' ? 'Bhasha: Hindi' : 'Language: English');
+    syncNativeLang();
     if (voice.mode) { stopListening(); scheduleListen(300); }
   }
 
@@ -3457,6 +3461,12 @@
      Google returns to docs/oauth.html, which bounces the token to in.jenni.agent://oauth. */
   const OAUTH_REDIRECT = 'https://anveshix.github.io/Jennie-Voice-agent-/docs/oauth.html';
   let nativeAuth = null;
+  /** Unguessable OAuth state, so another app cannot slip its own token in. */
+  function randomState() {
+    const bytes = new Uint8Array(24);
+    (window.crypto || crypto).getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
   function storeToken(params) {
     const token = params.get('access_token');
     if (!token) throw new Error(params.get('error') === 'access_denied' ? 'Google ne permission nahi di.' : 'Google connect nahi hua.');
@@ -3469,7 +3479,7 @@
     const app = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
     if (!app || !app.addListener) return Promise.reject(new Error('Is APK me Google sign-in nahi hai — naya APK banaiye ya Chrome me Jenni kholiye.'));
     if (nativeAuth) return nativeAuth.promise;
-    const nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const nonce = randomState();
     const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
       client_id: state.drive.clientId, redirect_uri: OAUTH_REDIRECT, response_type: 'token',
       scope: GOOGLE ? GOOGLE.scopeString(Boolean(state.drive.extended)) : DRIVE_SCOPE,
@@ -3485,7 +3495,9 @@
       const link = String((event && event.url) || '');
       if (!link.startsWith('in.jenni.agent://oauth')) return;
       const params = new URLSearchParams(link.split('#')[1] || link.split('?')[1] || '');
-      if (params.get('state') !== nonce) { done(settle.reject, new Error('Google ka jawab is request ka nahi tha. Phir koshish kariye.')); return; }
+      // A reply for another request (or one another app made up) is ignored;
+      // the real one can still arrive.
+      if (params.get('state') !== nonce) return;
       try { done(settle.resolve, storeToken(params)); } catch (error) { done(settle.reject, error); }
     })).then((h) => { handle = h; (window.jenniOpenExternal || ((u) => { window.location.href = u; }))(url); });
     return promise;
@@ -5049,6 +5061,208 @@
     });
   }
 
+
+  /* ══════════════════════════════════════════════════ HOME + ANDROID BUBBLE
+
+     Home is what an empty chat shows (home.js draws it). In the Android app
+     the in-page face is replaced by a real system bubble that floats over
+     every app (native side, see mobile/android). The bubble, the home-screen
+     widgets and the quick tile hand work to this page as "handoffs"; a
+     handoff that arrives while Jenni is locked waits for the PIN.
+     ---------------------------------------------------------------------- */
+
+  const native = { bridge: null, status: { available: false }, queue: [], wantBubble: false, toldLocked: false };
+
+  function isLockedNow() {
+    const lock = $('lockScreen');
+    const app = $('app');
+    return Boolean(lock && !lock.hidden) || Boolean(app && app.hidden);
+  }
+
+  function hasVoiceKey() {
+    return Boolean(state.cfg && (state.cfg.apiKey || (liveOn() && liveKey())));
+  }
+
+  function paintHome() {
+    const host = $('home');
+    if (!HOME || !host) return;
+    let facts = 0;
+    try { facts = memory ? memory.all().filter((f) => !f.archived).length : 0; } catch (error) { facts = 0; }
+    const model = HOME.buildModel({
+      now: new Date(),
+      hasKey: Boolean(state.cfg && state.cfg.apiKey),
+      provider: state.cfg && state.cfg.apiKey ? providerName() : '',
+      pinOn: Boolean(security.enabled),
+      memoryCount: facts + (state.notes || []).length,
+      pending: loadPending().length,
+      drafts: (state.drafts || []).length,
+      native: native.status
+    });
+    HOME.render(host, model, onHomeTap);
+  }
+
+  /** Setup has four folding groups; a status pill opens the one it is about. */
+  function openSetupGroup(id) {
+    openSheet('setup');
+    const index = { setup: 0, security: 1, voice: 2, memory: 3 }[id];
+    const groups = document.querySelectorAll('#sheet-setup details.group');
+    const target = groups[index === undefined ? 0 : index];
+    if (!target) return;
+    target.open = true;
+    setTimeout(() => { try { target.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (error) { /* old WebView */ } }, 60);
+  }
+
+  function prefillComposer(text) {
+    const input = $('input');
+    if (!input) return;
+    input.value = String(text || '');
+    autoGrow(input);
+    input.focus();
+    try { input.setSelectionRange(input.value.length, input.value.length); } catch (error) { /* ignore */ }
+  }
+
+  function onHomeTap(kind, id) {
+    if (kind === 'voice') { toggleVoiceMode(); return; }
+    if (kind === 'action') {
+      const action = HOME && HOME.actionById(id);
+      if (action) prefillComposer(action.fill);
+      return;
+    }
+    if (kind === 'pill') {
+      if (id === 'waiting' || id === 'drafts') openSheet(id);
+      else openSetupGroup(id);
+      return;
+    }
+    if (kind === 'bubble') { if (native.status.running) disableBubble(); else enableBubble(); return; }
+    if (kind === 'widget') pinWidget('main');
+  }
+
+  function syncNativeLang() {
+    if (native.bridge && native.bridge.available) native.bridge.setVoiceLang(voice.lang);
+  }
+
+  function paintNativeUi() {
+    const s = native.status || {};
+    const toggle = $('botToggle');
+    if (toggle && s.available) toggle.checked = Boolean(s.running);
+    const row = $('nativeWidgetRow');
+    if (row) row.hidden = !(s.available && s.widgets);
+    paintHome();
+  }
+
+  function refreshNative(drain) {
+    if (!native.bridge || !native.bridge.available) return Promise.resolve();
+    return native.bridge.status().then((s) => {
+      native.status = s;
+      paintNativeUi();
+      // came back from "Display over other apps" with the switch now on
+      if (native.wantBubble && s.overlay && !s.running) return enableBubble();
+      return null;
+    }).then(() => (drain ? drainHandoffs() : null));
+  }
+
+  function enableBubble() {
+    if (!native.bridge || !native.bridge.available) return Promise.resolve();
+    native.wantBubble = true;
+    return native.bridge.startBubble().then((r) => {
+      if (r && r.started) {
+        native.wantBubble = false;
+        toast('Bubble chalu — ab kisi bhi app me tap karke bolo');
+      } else if (r && r.needs === 'overlay') {
+        toast('"Display over other apps" (dusre apps ke upar) me Jenni ko ON karo, phir wapas aao', true);
+      } else {
+        native.wantBubble = false;
+        toast('Bubble chalu nahi ho paaya — phone ki settings dekhiye', true);
+      }
+      return native.bridge.status();
+    }).then((s) => { if (s) { native.status = s; paintNativeUi(); } });
+  }
+
+  function disableBubble() {
+    if (!native.bridge || !native.bridge.available) return Promise.resolve();
+    native.wantBubble = false;
+    return native.bridge.stopBubble().then(() => native.bridge.status()).then((s) => {
+      native.status = s;
+      paintNativeUi();
+      toast('Bubble band — Home ya widget se wapas chalu kar sakte ho');
+    });
+  }
+
+  function pinWidget(which) {
+    if (!native.bridge || !native.bridge.available) return;
+    native.bridge.pinWidget(which).then((r) => {
+      if (r && r.asked) toast('Phone ab poochega — "Add" dabao, widget home screen par aa jayega');
+      else toast('Home screen par khali jagah dabaye rakho → Widgets → Jenni', true);
+    });
+  }
+
+  function drainHandoffs() {
+    if (!native.bridge || !native.bridge.available) return Promise.resolve();
+    return native.bridge.consume().then((items) => {
+      items.forEach((item) => native.queue.push(item));
+      runHandoffs();
+    });
+  }
+
+  function runHandoffs() {
+    if (!NATIVE_API || !native.queue.length) return;
+    const locked = isLockedNow();
+    const waiting = [];
+    native.queue.splice(0).forEach((item) => {
+      const step = NATIVE_API.plan(item, { locked, hasKey: hasVoiceKey(), now: now() });
+      if (step.do === 'wait') { waiting.push(item); return; }
+      if (step.stale && step.text) toast('Yeh baat purani hai — dekh kar bhejo (Older request: check, then send)');
+      if (step.do === 'none' || step.do === 'home') return;
+      if (step.do === 'bubble') { enableBubble(); return; }
+      closeSheets();
+      if (step.do === 'voice') { if (!voice.mode) startVoiceMode(); return; }
+      if (step.do === 'send') { send(step.text); return; }
+      if (step.do === 'edit' || step.do === 'type') { prefillComposer(step.text); return; }
+      if (step.do === 'setup') {
+        if (step.text) prefillComposer(step.text);
+        openSheet('setup');
+        setResult('setupResult', 'Pehle API key daal ke Save dabao — aapki baat message box me rakhi hai.', 'error');
+      }
+    });
+    native.queue = waiting.concat(native.queue);
+    if (waiting.length && !native.toldLocked && $('lockScreen') && !$('lockScreen').hidden) {
+      native.toldLocked = true;
+      setResult('lockResult', 'PIN daalo — bubble se aaya kaam uske baad turant hoga.', 'busy');
+    }
+    if (!waiting.length) native.toldLocked = false;
+  }
+
+  function wireNative() {
+    if (!NATIVE_API) return;
+    native.bridge = NATIVE_API.createBridge(window);
+    if (!native.bridge.available) return;
+    native.status = { available: true };
+    document.documentElement.classList.add('has-system-bubble');
+    // The in-page face would be a second bubble on the same screen: the
+    // system bubble replaces it in the app.
+    if (!bot.hidden) setBotHidden(true, true);
+    const title = $('botToggleTitle');
+    if (title) title.textContent = 'Har app ke upar floating bubble';
+    const meta = $('botToggleMeta');
+    if (meta) meta.textContent = 'Kisi bhi app me tap karke bolo (Floating bubble over every app)';
+    const hint = $('botToggleHint');
+    if (hint) hint.textContent = 'Pehli baar "Display over other apps" (dusre apps ke upar dikhana) ki anumati deni hogi. Band karna ho to bubble ko neeche ✕ par khincho, ya yahan switch off karo.';
+    const old = $('botToggle');
+    if (old) {
+      const fresh = old.cloneNode(true);        // drop the in-page bot's listener
+      old.replaceWith(fresh);
+      fresh.addEventListener('change', () => { if (fresh.checked) enableBubble(); else disableBubble(); });
+    }
+    if ($('btnPinWidget')) $('btnPinWidget').addEventListener('click', () => pinWidget('main'));
+    if ($('btnPinMicWidget')) $('btnPinMicWidget').addEventListener('click', () => pinWidget('mic'));
+    native.bridge.onHandoff(() => drainHandoffs());
+    const wake = () => refreshNative(true);
+    document.addEventListener('resume', wake);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
+    syncNativeLang();
+    refreshNative(true);
+  }
+
   /* ══════════════════════════════════════════════════════════════ WIRING */
 
   function autoGrow(el) {
@@ -5133,9 +5347,10 @@
     paintDrive();
     paintDrafts();
     paintTabs();
-    if ((!cfg || !cfg.apiKey) && options.openSetup !== false) {
+    if ((!cfg || !cfg.apiKey) && options.openSetup !== false && !native.queue.length) {
       setTimeout(() => openSheet('setup'), 350);
     }
+    setTimeout(runHandoffs, 250);            // a bubble / widget request that waited for the PIN
   }
 
   function wireGate() {
@@ -5563,6 +5778,7 @@
       langSelect.addEventListener('change', () => {
         voice.lang = BCP[langSelect.value] || 'hi-IN';
         localStorage.setItem('jenni_voice_lang', voice.lang);
+        syncNativeLang();
         voice.ttsVoice = null;
         fillVoiceList();
         if (voice.mode) { stopListening(); scheduleListen(300); }
@@ -5638,6 +5854,7 @@
     wireGate();
     wireApp();
     wireBot();
+    wireNative();
     paintSecurity();
     paintMemory();
     detectBio();                             // shows fingerprint unlock only where it can really work
