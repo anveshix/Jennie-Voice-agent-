@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Phone control "हाथ". Reads the screen only when the owner gives a spoken,
+  voice-checked command after tapping the bubble. No gestures, no key events,
+  no fingerprint or touch exploration. The service ignores every event.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/jenni_phone_desc"
+    android:summary="@string/jenni_phone_summary"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds"
+    android:canRetrieveWindowContent="true"
+    android:canPerformGestures="false"
+    android:canRequestFilterKeyEvents="false"
+    android:isAccessibilityTool="false"
+    android:notificationTimeout="500" />

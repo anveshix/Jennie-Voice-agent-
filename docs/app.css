@@ -1326,3 +1326,5 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
   .home__halo, .home__core i { animation: none !important; }
 }
 .home__native p { margin: 0; font-size: 0.82rem; color: var(--muted); line-height: 1.45; }
+.home__log { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 0.78rem; color: var(--muted); max-height: 180px; overflow: auto; }
+.home__log time { font-variant-numeric: tabular-nums; opacity: 0.8; }

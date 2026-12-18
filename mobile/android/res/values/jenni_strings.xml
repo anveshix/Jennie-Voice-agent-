@@ -36,4 +36,17 @@
 
     <string name="jenni_tile_label">Jenni बोलो</string>
     <string name="jenni_tile_sub">Voice</string>
+    <string name="jenni_phone_label">Jenni हाथ (Phone control)</string>
+    <string name="jenni_phone_summary">सिर्फ़ आपकी आवाज़ पर, bubble टैप करने के बाद (Only your voice, after a bubble tap)</string>
+    <string name="jenni_phone_desc">Jenni हाथ आपकी बोली हुई बात से ऐप खोलता, पीछे/होम जाता, scroll करता, बटन दबाता और लिखता है (opens apps, goes back or home, scrolls, taps and types when you speak).\n\nयह ख़ुद से कभी कुछ नहीं करता (It never acts on its own): हर काम के लिए bubble पर ✋ टैप करना, आपकी पहचानी हुई आवाज़ और खुला फ़ोन ज़रूरी है.\n\nइसके लिए यह स्क्रीन पढ़ता है, सिर्फ़ उसी पल (It reads the screen only at that moment). आवाज़ की पहचान फ़ोन पर ही होती है और रिकॉर्डिंग रखी नहीं जाती; शब्द पहचानने का काम फ़ोन की अपनी speech service करती है (The voice check stays on the phone and no recording is kept; the phone\'s own speech service turns the words into text).\n\nबैंक/UPI ऐप, Settings, पासवर्ड और OTP की जगह को यह कभी नहीं छूता. भेजना, पेमेंट, डिलीट जैसे काम से पहले \"हाँ\" दबाना होगा.</string>
+    <string name="jenni_panel_phone">✋ हाथ</string>
+    <string name="jenni_panel_phone_desc">फ़ोन पर काम करवाओ (Phone control)</string>
+    <string name="jenni_phone_listening">✋ बोलिए — जैसे \"WhatsApp खोलो\" (Say a phone command)</string>
+    <string name="jenni_phone_checking">आवाज़ पहचान रही हूँ… (Checking your voice)</string>
+    <string name="jenni_phone_not_you">आवाज़ नहीं पहचानी — कुछ नहीं किया (Voice not recognised, nothing done)</string>
+    <string name="jenni_phone_short">थोड़ा लंबा बोलिए, 1–2 सेकंड (Speak a little longer)</string>
+    <string name="jenni_phone_own_mic">इस फ़ोन की speech service आवाज़-लॉक के साथ नहीं चलती — फ़ोन कंट्रोल बंद रहेगा (This phone\'s speech service can\'t work with the voice lock)</string>
+    <string name="jenni_phone_yes">हाँ, दबाओ</string>
+    <string name="jenni_phone_no">नहीं</string>
+    <string name="jenni_phone_locked">फ़ोन खोलिए, फिर ✋ (Unlock first)</string>
 </resources>
