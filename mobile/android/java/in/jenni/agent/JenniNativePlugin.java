@@ -151,6 +151,83 @@ public class JenniNativePlugin extends Plugin {
         call.resolve(r);
     }
 
+    /* ── phone control (हाथ): status and setup only ──────────────────────────
+     * There is deliberately no method here that taps, types or opens apps:
+     * the page and its AI model can never drive the phone. Commands come only
+     * from the bubble's ✋ button and the owner's checked voice.
+     */
+
+    @PluginMethod
+    public void phoneStatus(PluginCall call) {
+        Context ctx = getContext();
+        JSObject r = new JSObject();
+        r.put("supported", PhoneStore.voiceLockSupported());
+        r.put("consented", PhoneStore.consented(ctx));
+        r.put("enrolled", PhoneStore.enrolled(ctx));
+        r.put("secure", PhoneStore.deviceSecure(ctx));
+        r.put("service", PhoneStore.serviceOn(ctx));
+        r.put("connected", JenniPhoneService.connected());
+        r.put("ownMic", PhoneStore.recognizerNeedsOwnMic(ctx));
+        r.put("ready", PhoneStore.ready(ctx));
+        call.resolve(r);
+    }
+
+    /** Opens the disclosure → screen lock → voice enrolment screens. */
+    @PluginMethod
+    public void phoneSetup(PluginCall call) {
+        Context ctx = getContext();
+        Intent i = new Intent(ctx, VoiceEnrollActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        boolean ok;
+        try { ctx.startActivity(i); ok = true; } catch (Exception e) { ok = false; }
+        JSObject r = new JSObject();
+        r.put("opened", ok);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void phoneOff(PluginCall call) {
+        Context ctx = getContext();
+        PhoneStore.turnOff(ctx);
+        JenniPhoneService.switchOff();
+        JSObject r = new JSObject();
+        r.put("off", true);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void openAccessibilitySettings(PluginCall call) {
+        Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { getContext().startActivity(i); } catch (Exception ignored) { /* none */ }
+        call.resolve(new JSObject());
+    }
+
+    @PluginMethod
+    public void openAppInfo(PluginCall call) {
+        Context ctx = getContext();
+        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName()))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { ctx.startActivity(i); } catch (Exception ignored) { /* none */ }
+        call.resolve(new JSObject());
+    }
+
+    @PluginMethod
+    public void phoneLog(PluginCall call) {
+        JSObject r = new JSObject();
+        try {
+            r.put("items", new JSArray(PhoneStore.readLog(getContext()).toString()));
+        } catch (Exception e) {
+            r.put("items", new JSArray());
+        }
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void phoneClearLog(PluginCall call) {
+        PhoneStore.clearLog(getContext());
+        call.resolve(new JSObject());
+    }
+
     private void openOverlay() {
         Context ctx = getContext();
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;

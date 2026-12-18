@@ -53,7 +53,8 @@
 
   /**
    * ctx: { now: Date, hasKey, provider, pinOn, memoryCount, pending, drafts,
-   *        native: { available, running, overlay, widgets } }
+   *        native: { available, running, overlay, widgets,
+   *                  phone: { step }, phoneLog: [{ at, what, done }] | null } }
    */
   function buildModel(ctx) {
     const c = ctx || {};
@@ -85,6 +86,7 @@
         widget: Boolean(n.widgets)
       };
     }
+    const phone = n.available ? phoneCard(n.phone, n.phoneLog) : null;
     const tipIndex = Math.abs(Math.floor(now.getTime() / 3600000)) % TIPS.length;
     return {
       greet: greeting(now.getHours()),
@@ -93,8 +95,59 @@
       pills,
       actions: ACTIONS.slice(),
       bubble,
+      phone,
       tip: TIPS[tipIndex]
     };
+  }
+
+  /*
+   * Phone control (हाथ) card. Its buttons only open setup screens, show the
+   * history or switch it off — nothing on this page can drive the phone.
+   * `phone.step` comes from JENNI_NATIVE.phoneStep().
+   */
+  const PHONE = {
+    unsupported: { title: 'फ़ोन कंट्रोल उपलब्ध नहीं', en: 'Phone control needs Android 13+',
+      body: 'आवाज़ से फ़ोन चलाने के लिए Android 13 या नया चाहिए, ताकि सिर्फ़ आपकी जाँची हुई आवाज़ पर काम हो।', buttons: [] },
+    ownMic: { title: 'फ़ोन कंट्रोल बंद रहेगा', en: 'Phone control stays off',
+      body: 'इस फ़ोन की speech service अपना अलग mic खोलती है, इसलिए शब्दों को आपकी आवाज़ से जोड़ा नहीं जा सकता। सुरक्षा के लिए यह बंद रहेगा।',
+      buttons: [{ id: 'off', text: 'सेटिंग हटाएँ (Remove)' }] },
+    setup: { title: 'आवाज़ से फ़ोन चलाएँ', en: 'Control the phone by voice',
+      body: 'bubble का ✋ दबाकर बोलें — “WhatsApp खोलो”, “पीछे जाओ”, “स्क्रीन पढ़ो”। सिर्फ़ आपकी आवाज़ पर, हर बार आपके टैप से। सेटअप: सहमति, स्क्रीन लॉक, 5 वाक्य।',
+      buttons: [{ id: 'setup', text: 'सेट करें (Set up)', primary: true }] },
+    lock: { title: 'स्क्रीन लॉक चाहिए', en: 'Screen lock needed',
+      body: 'फ़ोन का स्क्रीन लॉक हट गया है। लॉक लगाए बिना फ़ोन कंट्रोल काम नहीं करेगा।',
+      buttons: [{ id: 'setup', text: 'फिर से सेट करें (Set up again)', primary: true }, { id: 'off', text: 'बंद करें (Turn off)' }] },
+    service: { title: 'एक स्विच बाकी', en: 'One switch left',
+      body: 'Settings → Accessibility → “Jenni हाथ” चालू करें। स्विच धूसर हो तो App info → ⋮ → “Allow restricted settings” दबाएँ, फिर लौटें।',
+      buttons: [{ id: 'access', text: 'Accessibility खोलें (Open)', primary: true }, { id: 'info', text: 'App info' }, { id: 'off', text: 'बंद करें (Turn off)' }] },
+    starting: { title: 'फ़ोन कंट्रोल चालू हो रहा है', en: 'Starting phone control',
+      body: 'स्विच चालू है, सेवा जुड़ रही है। bubble चालू रखें; कुछ सेकंड बाद ✋ दिखेगा।',
+      buttons: [{ id: 'access', text: 'Accessibility खोलें (Open)' }, { id: 'off', text: 'बंद करें (Turn off)' }] },
+    ready: { title: 'फ़ोन कंट्रोल चालू', en: 'Phone control is on',
+      body: 'bubble टैप करें → ✋ हाथ → बोलें। भेजना, कॉल, डिलीट जैसे कदम पर “हाँ” टैप माँगा जाएगा। बैंक/UPI ऐप, Settings और पासवर्ड/OTP बॉक्स पर Jenni कभी नहीं जाती।',
+      buttons: [{ id: 'log', text: 'इतिहास (History)' }, { id: 'off', text: 'बंद करें (Turn off)' }] }
+  };
+
+  function phoneCard(phone, log) {
+    const step = phone && PHONE[phone.step] ? phone.step : null;
+    if (!step) return null;
+    const card = Object.assign({ step }, PHONE[step]);
+    card.buttons = card.buttons.slice();
+    if (Array.isArray(log)) {
+      card.log = log.slice(-10).reverse().map((e) => ({
+        when: Number(e && e.at) || 0,
+        what: String((e && e.what) || '').slice(0, 120),
+        done: Boolean(e && e.done)
+      }));
+      if (card.log.length) card.buttons.push({ id: 'clear', text: 'इतिहास मिटाएँ (Clear)' });
+    }
+    return card;
+  }
+
+  function clock(ms) {
+    if (!ms) return '';
+    const d = new Date(ms);
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   }
 
   /* ── rendering ──────────────────────────────────────────────────────────── */
@@ -106,6 +159,7 @@
     letter: '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4 7 8 6 8-6"/>',
     remind: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
     remember: '<path d="M9 4.5a3 3 0 0 0-3 3 3 3 0 0 0-1.5 5.3A3 3 0 0 0 7 17.5a2.5 2.5 0 0 0 5 .5V5.5A1.5 1.5 0 0 0 9 4.5Z"/><path d="M15 4.5a3 3 0 0 1 3 3 3 3 0 0 1 1.5 5.3 3 3 0 0 1-2.5 4.7 2.5 2.5 0 0 1-5 .5"/>',
+    hand: '<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 11V5a1.5 1.5 0 0 1 3 0v6"/><path d="M14 11V6.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-6 6h-.5A5.5 5.5 0 0 1 6 17.3L4.5 14.5a1.5 1.5 0 0 1 2.6-1.5L8 14.5"/>',
     bubble: '<circle cx="12" cy="12" r="8"/><path d="M9 10.5v3M12 9v6M15 10.5v3"/>',
     widget: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="17" height="7" rx="1.5"/>'
   };
@@ -134,6 +188,22 @@
         + (b.widget ? '<button type="button" class="btn btn--small" data-home="widget">' + svg('widget') + ' Widget जोड़ें (Add widget)</button>' : '')
         + '</div></section>';
     }
+    let phone = '';
+    if (m.phone) {
+      const p = m.phone;
+      const log = p.log
+        ? (p.log.length
+          ? '<ul class="home__log">' + p.log.map((e) => '<li><time>' + esc(clock(e.when)) + '</time> ' + (e.done ? '✓ ' : '✕ ') + esc(e.what) + '</li>').join('') + '</ul>'
+          : '<p class="home__log">पिछले 24 घंटे में कुछ नहीं (Nothing in the last 24 hours)</p>')
+        : '';
+      phone = '<section class="home__native' + (p.step === 'ready' ? ' is-on' : '') + '" aria-label="Phone control">'
+        + '<div class="home__nativeHead"><span class="home__nativeIcon">' + svg('hand') + '</span>'
+        + '<span><strong>' + esc(p.title) + '</strong><small>' + esc(p.en) + '</small></span></div>'
+        + '<p>' + esc(p.body) + '</p>' + log
+        + (p.buttons.length ? '<div class="home__nativeRow">' + p.buttons.map((b) => '<button type="button" class="btn btn--small'
+          + (b.primary ? ' btn--primary' : '') + '" data-home="phone" data-id="' + esc(b.id) + '">' + esc(b.text) + '</button>').join('') + '</div>' : '')
+        + '</section>';
+    }
     return '<div class="home__hello"><p class="home__date">' + esc(m.date) + '</p>'
       + '<h2 class="home__greet">' + esc(m.greet.hi) + ' <span>(' + esc(m.greet.en) + ')</span></h2></div>'
       + '<button type="button" class="home__orb' + (m.voiceReady ? '' : ' is-idle') + '" data-home="voice" aria-label="टैप करके बोलिए (Tap to speak)">'
@@ -144,12 +214,14 @@
       + '<h3 class="home__label">जल्दी शुरू करें <span>(Quick start)</span></h3>'
       + '<div class="home__grid">' + actions + '</div>'
       + bubble
+      + phone
       + '<p class="home__tip"><span aria-hidden="true">💡</span> ' + esc(m.tip.hi) + ' <small>(' + esc(m.tip.en) + ')</small></p>';
   }
 
   /**
    * Paint `model` into `rootEl`. `on(kind, id)` gets every tap:
    *   on('voice') · on('pill', 'setup') · on('action', 'notice') · on('bubble') · on('widget')
+ *   on('phone', 'setup' | 'access' | 'info' | 'log' | 'clear' | 'off')
    * The click listener is attached once per element, however often it is repainted.
    */
   function render(rootEl, model, on) {
@@ -170,5 +242,5 @@
     return ACTIONS.find((a) => a.id === id) || null;
   }
 
-  return { ACTIONS, TIPS, greeting, dateLine, buildModel, html, render, actionById };
+  return { ACTIONS, TIPS, PHONE, phoneCard, greeting, dateLine, buildModel, html, render, actionById };
 });

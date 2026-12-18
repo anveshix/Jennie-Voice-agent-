@@ -67,11 +67,46 @@ the same key, so each new APK installs over the previous one.
 | Want | Why it is missing | Path |
 |---|---|---|
 | "Hey Jenni" with the screen off | Needs an always-listening wake word | On-device wake word (e.g. Picovoice Porcupine) inside the bubble service — later |
-| Typing straight into other apps | Needs an accessibility service, which Play and many phones treat as high-risk | Use **Copy** from the bubble panel |
+| Typing straight into other apps | Done by phone control (हाथ) below, owner's voice only | Use **Copy** on Android 12 and older |
 | Call / SMS / WhatsApp by voice | Browsers cannot; Android intents can | A small plugin exposing intents to `docs/tools.js` |
 
 Some phones (Xiaomi, Oppo, Vivo, Realme) also need **Autostart** and **Battery →
 No restrictions** for Jenni, or they close the bubble in the background.
+
+## Phone control (फ़ोन कंट्रोल, हाथ)
+
+Bubble → **✋ हाथ** → speak: “WhatsApp खोलो”, “पीछे जाओ”, “होम”, “नीचे scroll करो”,
+“स्क्रीन पढ़ो”, “Send दबाओ”, “इसमें लिखो …”, “रुको”. No AI model is used: a fixed
+Hinglish grammar turns the words into exactly one step.
+
+**Setup (सेटअप), Android 13+ only:** Home card → **सेट करें (Set up)** → agree →
+confirm the phone's screen lock → read 5 short sentences (your voice sample) →
+Settings → Accessibility → turn on **Jenni हाथ**. If that switch is grey (sideloaded
+APK): App info → ⋮ → **Allow restricted settings**, then try again.
+
+**Never on its own (कभी अपने आप नहीं).** Every step needs, at that moment, all of:
+a finger tap on ✋ (valid 30 s, once), a voice that matches the enrolled owner, the
+same words heard in that audio, and an unlocked phone. Together they make a one-time
+proof that lasts 5 seconds and is used once. Risky words (send, pay, delete, call,
+allow, install, OK, हाँ …) park the step until a second tap on **हाँ**. The service
+ignores every screen event, and nothing runs from a timer, at boot or from the web
+page or its AI model. Tapping the bubble at any time stops everything.
+`phone-safety.test.js` and `mobile/android/test/run.sh` fail the build if any of
+this is broken.
+
+**Owner's voice only (सिर्फ़ मालिक की आवाज़) — honest limits.** The voice check runs
+on the phone (MFCC + pitch, no recording is kept); the phone's own speech service turns
+the same audio into words. In tests it rejects clearly different voices (women, children,
+other men); a very similar male voice passed about 1 time in 10. It is **not bank-grade**:
+a close family voice or a recording could pass. That is why a finger tap and an
+unlocked phone are also required, and why Jenni never enters bank/UPI/wallet apps,
+Settings, app installers, password managers, or any password/PIN/OTP box. If the phone's
+speech service insists on opening its own mic, phone control stays off rather than
+trusting unverified words.
+
+Turn it off any time: Home card → **बंद करें (Turn off)** (deletes the voice sample),
+or switch off **Jenni हाथ** in Accessibility. History of the last 24 hours (numbers
+masked) is on the same card.
 
 ## Google (Drive / Gmail / Calendar) in the APK
 Google blocks sign-in inside an app WebView, so the APK signs in through the phone's browser and returns via `in.jenni.agent://oauth`.

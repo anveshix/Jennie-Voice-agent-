@@ -87,6 +87,33 @@
     return p && typeof p.status === 'function' ? p : null;
   }
 
+  const PHONE_OFF = {
+    supported: false, consented: false, enrolled: false, secure: false,
+    service: false, connected: false, ownMic: false, ready: false
+  };
+
+  /**
+   * Where phone control stands, as one step for the Home card.
+   *   'unsupported' — Android older than 13 (voice lock cannot be guaranteed)
+   *   'ownMic'      — this phone's speech service insists on its own mic, so
+   *                   the words cannot be tied to the checked voice; stays off
+   *   'setup'       — agree, screen lock, record 5 sentences
+   *   'lock'        — a screen lock is needed (it was removed after setup)
+   *   'service'     — switch on "Jenni हाथ" in Accessibility settings
+   *   'starting'    — switched on, the service is still connecting
+   *   'ready'       — the bubble's ✋ works
+   */
+  function phoneStep(s) {
+    const x = Object.assign({}, PHONE_OFF, s || {});
+    if (!x.supported) return 'unsupported';
+    if (x.ownMic) return 'ownMic';
+    if (!x.consented || !x.enrolled) return 'setup';
+    if (!x.secure) return 'lock';
+    if (!x.service) return 'service';
+    if (!x.connected) return 'starting';
+    return x.ready ? 'ready' : 'starting';
+  }
+
   /** A thin promise-safe wrapper: every call resolves, never throws. */
   function createBridge(win) {
     const p = plugin(win);
@@ -107,6 +134,19 @@
       openOverlaySettings: () => safe('openOverlaySettings', null, {}),
       setVoiceLang: (lang) => safe('setVoiceLang', { lang: String(lang || 'hi-IN') }, {}),
       pinWidget: (which) => safe('pinWidget', { which: which === 'mic' ? 'mic' : 'main' }, { asked: false }),
+      // Phone control (हाथ): status and setup only. There is deliberately no
+      // call here that taps, types or opens apps — the page and its AI model
+      // can never drive the phone. Commands come only from the bubble's ✋.
+      // null = this APK has no phone control at all (an older build)
+      phoneStatus: () => ((p && typeof p.phoneStatus === 'function')
+        ? safe('phoneStatus', null, PHONE_OFF).then((s) => Object.assign({}, PHONE_OFF, s || {}))
+        : Promise.resolve(null)),
+      phoneSetup: () => safe('phoneSetup', null, { opened: false }),
+      phoneOff: () => safe('phoneOff', null, { off: false }),
+      openAccessibilitySettings: () => safe('openAccessibilitySettings', null, {}),
+      openAppInfo: () => safe('openAppInfo', null, {}),
+      phoneLog: () => safe('phoneLog', null, { items: [] }).then((r) => ((r && Array.isArray(r.items)) ? r.items : [])),
+      phoneClearLog: () => safe('phoneClearLog', null, {}),
       consume: () => safe('consume', null, { items: [] }).then((r) => ((r && Array.isArray(r.items)) ? r.items : [])),
       onHandoff(fn) {
         if (!p || typeof p.addListener !== 'function') return;
@@ -115,5 +155,5 @@
     };
   }
 
-  return { KINDS, MAX_TEXT, STALE_MS, normalize, isStale, plan, plugin, createBridge };
+  return { KINDS, MAX_TEXT, STALE_MS, PHONE_OFF, normalize, isStale, plan, phoneStep, plugin, createBridge };
 });

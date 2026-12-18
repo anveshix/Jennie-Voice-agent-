@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Turns the plain `npx cap add android` project into Jenni's app:
- *   • native code (floating bubble, widgets, quick tile, boot restore, handoffs)
+ *   • native code (floating bubble, widgets, quick tile, boot restore, handoffs,
+ *     phone control "हाथ": an accessibility service locked to the owner's voice)
  *   • resources (layouts, drawables, strings, widget info, launcher icons)
  *   • AndroidManifest (permissions, components, Google sign-in return link)
  *   • dark theme + a calm splash (five blue bars on dark, no big blue disc)
@@ -79,6 +80,13 @@ const queries = [
   '        <intent>',
   '            <action android:name="android.speech.RecognitionService" />',
   '        </intent>',
+  '        <intent>',
+  '            <action android:name="android.intent.action.MAIN" />',
+  '            <category android:name="android.intent.category.LAUNCHER" />',
+  '        </intent>',
+  '        <intent>',
+  '            <action android:name="android.intent.action.TTS_SERVICE" />',
+  '        </intent>',
   '    </queries>'
 ].join('\n');
 m = once(m, '    <application', perms + '\n' + queries + '\n\n    <application', 'permissions');
@@ -151,6 +159,26 @@ const components = `
             </intent-filter>
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
         </service>
+
+        <!-- Phone control "हाथ": acts only on the owner's live, voice-checked command after a tap on the bubble.
+             Never on its own: no events handled, no timers (see JenniPhoneService.java and phone-safety.test.js). -->
+        <service
+            android:name="in.jenni.agent.JenniPhoneService"
+            android:exported="false"
+            android:label="@string/jenni_phone_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/jenni_phone_service" />
+        </service>
+
+        <activity
+            android:name="in.jenni.agent.VoiceEnrollActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
     </application>`;
 m = once(m, '    </application>', components.replace(/^\n/, ''), 'components');
 fs.writeFileSync(manifestPath, m);
@@ -199,6 +227,9 @@ const must = [
   [manifestPath, 'SYSTEM_ALERT_WINDOW'], [manifestPath, 'android:scheme="in.jenni.agent"'],
   [manifestPath, 'PROPERTY_SPECIAL_USE_FGS_SUBTYPE'], [manifestPath, 'jenni_widget_mic_info'],
   [manifestPath, 'android:allowBackup="false"'], [gradlePath, 'signingConfig signingConfigs.debug'],
+  [manifestPath, 'BIND_ACCESSIBILITY_SERVICE'], [manifestPath, '@xml/jenni_phone_service'],
+  [manifestPath, 'in.jenni.agent.VoiceEnrollActivity'], [manifestPath, 'android.intent.category.LAUNCHER'],
+  [path.join(RES, 'xml', 'jenni_phone_service.xml'), 'canRetrieveWindowContent'],
   [stylesPath, 'windowSplashScreenAnimatedIcon'], [stylesPath, 'statusBarColor'],
   [path.join(javaOut, 'in', 'jenni', 'agent', 'MainActivity.java'), 'registerPlugin(JenniNativePlugin.class)']
 ];

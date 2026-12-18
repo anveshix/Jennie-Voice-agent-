@@ -32,7 +32,7 @@ function phoneBasics(w) {
 const CFG = { provider: 'groq', apiKey: 'gsk_test_only', baseUrl: 'https://api.groq.com/openai/v1', model: 'test-model', transcribe: '' };
 
 /** Boot Jenni in a fake phone. `storage` is localStorage before boot. */
-async function phone({ storage = {}, status = {} } = {}) {
+async function phone({ storage = {}, status = {}, phoneCtl = null } = {}) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', (e) => errors.push(String((e && e.message) || e)));
@@ -70,6 +70,15 @@ async function phone({ storage = {}, status = {} } = {}) {
             setVoiceLang: async (a) => { calls.push('lang:' + a.lang); return {}; },
             pinWidget: async (a) => { calls.push('pin:' + a.which); return { asked: true }; },
             consume: async () => { calls.push('consume'); return { items: queue.splice(0) }; },
+            ...(phoneCtl ? {
+              phoneStatus: async () => { calls.push('phoneStatus'); return Object.assign({}, phoneCtl); },
+              phoneSetup: async () => { calls.push('phoneSetup'); return { opened: true }; },
+              phoneOff: async () => { calls.push('phoneOff'); Object.assign(phoneCtl, { consented: false, enrolled: false, ready: false }); return { off: true }; },
+              openAccessibilitySettings: async () => { calls.push('openAccessibility'); return {}; },
+              openAppInfo: async () => { calls.push('openAppInfo'); return {}; },
+              phoneLog: async () => { calls.push('phoneLog'); return { items: [{ at: Date.now(), what: 'WhatsApp खोला', done: true }] }; },
+              phoneClearLog: async () => { calls.push('phoneClearLog'); return {}; }
+            } : {}),
             addListener: async (name, fn) => { listeners[name] = fn; return { remove() {} }; }
           }
         }
@@ -243,6 +252,45 @@ test('user: taps "Add widget" — Android is asked to pin it', async () => {
     await sleep(50);
     assert.ok(p.native.calls.includes('pin:main'));
     assert.match(p.toast(), /Add/);
+  } finally { p.close(); }
+});
+
+const PHONE_READY = { supported: true, consented: true, enrolled: true, secure: true, service: true, connected: true, ownMic: false, ready: true };
+
+test('user: phone control not set up — the Home card opens setup, and the page never drives the phone', async () => {
+  const p = await phone({ storage: { jenni_cfg_v1: CFG }, phoneCtl: Object.assign({}, PHONE_READY, { consented: false, enrolled: false, ready: false }) });
+  try {
+    assert.deepEqual(p.errors, []);
+    const card = p.$('home').querySelector('[aria-label="Phone control"]');
+    assert.ok(card, 'phone-control card is there');
+    card.querySelector('[data-home="phone"][data-id="setup"]').click();
+    await sleep(50);
+    assert.ok(p.native.calls.includes('phoneSetup'));
+    const acting = p.native.calls.filter((c) => !/^(status|phoneStatus|consume|phoneSetup|lang:)/.test(c));
+    assert.deepEqual(acting, [], 'nothing else was asked of the phone');
+  } finally { p.close(); }
+});
+
+test('user: phone control on — sees today\'s history, then turns it off', async () => {
+  const p = await phone({ storage: { jenni_cfg_v1: CFG }, phoneCtl: Object.assign({}, PHONE_READY) });
+  try {
+    const btn = (id) => p.$('home').querySelector('[data-home="phone"][data-id="' + id + '"]');
+    assert.ok(btn('off'));
+    btn('log').click();
+    await sleep(60);
+    assert.match(p.$('home').textContent, /WhatsApp खोला/);
+    btn('off').click();
+    await sleep(120);
+    assert.ok(p.native.calls.includes('phoneOff'));
+    assert.match(p.toast(), /Phone control band/);
+    assert.ok(btn('setup'), 'back to set-up');
+  } finally { p.close(); }
+});
+
+test('user: an older APK without phone control shows no phone card', async () => {
+  const p = await phone({ storage: { jenni_cfg_v1: CFG } });
+  try {
+    assert.equal(p.$('home').querySelector('[aria-label="Phone control"]'), null);
   } finally { p.close(); }
 });
 

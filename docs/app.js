@@ -5134,7 +5134,30 @@
       return;
     }
     if (kind === 'bubble') { if (native.status.running) disableBubble(); else enableBubble(); return; }
-    if (kind === 'widget') pinWidget('main');
+    if (kind === 'widget') { pinWidget('main'); return; }
+    if (kind === 'phone') phoneAction(id);
+  }
+
+  /* Phone control (हाथ): this page can only open setup screens, show the
+     history and switch it off. Commands come only from the bubble's ✋. */
+  function phoneAction(id) {
+    const b = native.bridge;
+    if (!b || !b.available) return;
+    if (id === 'setup') { b.phoneSetup(); return; }
+    if (id === 'access') { b.openAccessibilitySettings(); return; }
+    if (id === 'info') { b.openAppInfo(); return; }
+    if (id === 'log') {
+      if (native.status.phoneLog) { native.status.phoneLog = null; paintHome(); return; }
+      b.phoneLog().then((items) => { native.status.phoneLog = items; paintHome(); });
+      return;
+    }
+    if (id === 'clear') { b.phoneClearLog().then(() => { native.status.phoneLog = []; paintHome(); }); return; }
+    if (id === 'off') {
+      b.phoneOff().then(() => {
+        toast('Phone control band — aawaz ka namuna mita diya (voice sample deleted)');
+        return refreshNative(false);
+      });
+    }
   }
 
   function syncNativeLang() {
@@ -5152,8 +5175,12 @@
 
   function refreshNative(drain) {
     if (!native.bridge || !native.bridge.available) return Promise.resolve();
-    return native.bridge.status().then((s) => {
-      native.status = s;
+    return Promise.all([native.bridge.status(), native.bridge.phoneStatus()]).then(([s, ps]) => {
+      const keepLog = native.status && native.status.phoneLog;
+      native.status = Object.assign({}, s, {
+        phone: (ps && NATIVE_API) ? { step: NATIVE_API.phoneStep(ps) } : null,
+        phoneLog: keepLog || null
+      });
       paintNativeUi();
       // came back from "Display over other apps" with the switch now on
       if (native.wantBubble && s.overlay && !s.running) return enableBubble();
@@ -5175,14 +5202,14 @@
         toast('Bubble chalu nahi ho paaya — phone ki settings dekhiye', true);
       }
       return native.bridge.status();
-    }).then((s) => { if (s) { native.status = s; paintNativeUi(); } });
+    }).then((s) => { if (s) { native.status = Object.assign({}, native.status, s); paintNativeUi(); } });
   }
 
   function disableBubble() {
     if (!native.bridge || !native.bridge.available) return Promise.resolve();
     native.wantBubble = false;
     return native.bridge.stopBubble().then(() => native.bridge.status()).then((s) => {
-      native.status = s;
+      native.status = Object.assign({}, native.status, s);
       paintNativeUi();
       toast('Bubble band — Home ya widget se wapas chalu kar sakte ho');
     });

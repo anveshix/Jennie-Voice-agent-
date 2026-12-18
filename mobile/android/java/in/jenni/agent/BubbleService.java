@@ -20,11 +20,13 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -39,6 +41,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.Locale;
 
 /**
  * Jenni's floating bubble over every app.
@@ -50,6 +53,8 @@ import java.util.ArrayList;
  *  • drag: move it anywhere; let go and it glides to the nearest edge.
  *  • drag onto the ✕ at the bottom: the bubble turns off.
  *  • long-press: opens Jenni.
+ *  • ✋ हाथ (only once phone control is set up): one spoken phone command,
+ *    checked against the owner's voice first. See runPhoneCommand below.
  *
  * Patterns (not code) follow two Apache-2.0 libraries: TorryDo/Floating-Bubble-View
  * and recruit-lifestyle/FloatingView. See CREDITS.md.
@@ -79,6 +84,17 @@ public class BubbleService extends Service {
     private String heard = "";
     private float density;
     private int size;
+    // phone control (हाथ): one command per tap, never anything on its own
+    private final PhoneGate gate = new PhoneGate();
+    private VoiceCapture capture;
+    private PhoneTranscriber transcriber;
+    private boolean phoneBusy;
+    private PhoneGate.Proof parked;
+    private PhoneCommand parkedCmd;
+    private int phoneRun;               // bumps on every cancel so late callbacks are ignored
+    private TextToSpeech tts;
+    private final Runnable dropConfirm = this::cancelConfirm;
+
     private final Runnable dim = () -> { if (bubble != null && !listening && panel == null) bubble.animate().alpha(0.6f).setDuration(400).start(); };
 
     public static boolean isRunning() {
@@ -145,6 +161,8 @@ public class BubbleService extends Service {
         running = false;
         main.removeCallbacksAndMessages(null);
         stopRecognizer();
+        cancelPhone();
+        if (tts != null) { try { tts.shutdown(); } catch (Exception ignored) { /* gone */ } tts = null; }
         removeView(panel);
         panel = null;
         removeView(close);
@@ -439,6 +457,11 @@ public class BubbleService extends Service {
     }
 
     private void onTap() {
+        if (phoneBusy || parked != null) {      // the bubble itself is the stop button
+            cancelPhone();
+            setStatusText("रुक गई ✋ (Stopped)");
+            return;
+        }
         if (listening) {
             if (recognizer != null) recognizer.stopListening();
             return;
@@ -477,6 +500,14 @@ public class BubbleService extends Service {
         panel.findViewById(R.id.jenni_send).setOnClickListener(v -> handOver("text"));
         panel.findViewById(R.id.jenni_edit).setOnClickListener(v -> handOver("edit"));
         panel.findViewById(R.id.jenni_copy).setOnClickListener(v -> copyHeard());
+        View phone = panel.findViewById(R.id.jenni_phone);
+        phone.setVisibility(PhoneStore.ready(this) ? View.VISIBLE : View.GONE);
+        phone.setFilterTouchesWhenObscured(true);
+        phone.setOnClickListener(v -> onPhoneTap());
+        View yes = panel.findViewById(R.id.jenni_yes);
+        yes.setFilterTouchesWhenObscured(true);
+        yes.setOnClickListener(v -> onYesTap());
+        panel.findViewById(R.id.jenni_no).setOnClickListener(v -> { cancelConfirm(); setStatusText("ठीक है, कुछ नहीं किया (Nothing done)"); });
         paintLang();
         try {
             wm.addView(panel, lp);
@@ -491,6 +522,7 @@ public class BubbleService extends Service {
 
     private void closePanel() {
         stopRecognizer();
+        cancelPhone();
         final View p = panel;
         panel = null;
         heard = "";
@@ -503,6 +535,11 @@ public class BubbleService extends Service {
     private void setStatus(int textRes) {
         if (panel == null) return;
         ((TextView) panel.findViewById(R.id.jenni_status)).setText(textRes);
+    }
+
+    private void setStatusText(String text) {
+        if (panel == null) return;
+        ((TextView) panel.findViewById(R.id.jenni_status)).setText(text);
     }
 
     private void setHeard(String text) {
@@ -659,6 +696,198 @@ public class BubbleService extends Service {
                 msg = R.string.jenni_panel_error;
             }
             doneListening(msg);
+        }
+    }
+    /* ── phone control (हाथ) ─────────────────────────────────────────────────
+     * One command per finger tap on ✋. The order never changes:
+     *   tap → record → owner-voice check (on the phone) → words from that same
+     *   recording → fixed command → one-time proof → one action.
+     * Any failure stops the chain and nothing happens. There is no other way
+     * into JenniPhoneService.run: no timer, no web page, no AI model.
+     */
+
+    private void onPhoneTap() {
+        cancelPhone();
+        stopRecognizer();
+        if (phoneLocked()) { setStatus(R.string.jenni_phone_locked); return; }
+        if (!PhoneStore.ready(this) || !JenniNativePlugin.hasMic(this)) {
+            setStatusText("फ़ोन कंट्रोल तैयार नहीं — Jenni ऐप में चालू करें (Phone control not set up)");
+            return;
+        }
+        final PhoneGate.Tap tap = gate.tap(SystemClock.uptimeMillis());
+        final int run = ++phoneRun;
+        phoneBusy = true;
+        showPhoneText("");
+        setStatus(R.string.jenni_phone_listening);
+        if (panel != null) panel.findViewById(R.id.jenni_retry).setVisibility(View.GONE);
+        if (bubble != null) { bubble.setPhoneMode(true); bubble.setListening(true); }
+        goForeground(true);
+        wake();
+        capture = new VoiceCapture();
+        capture.start(new VoiceCapture.Listener() {
+            @Override public void level(float v) { if (run == phoneRun && bubble != null) bubble.setLevel01(v); }
+            @Override public void done(short[] pcm, boolean micFailed) { if (run == phoneRun) onPhoneHeard(run, tap, pcm, micFailed); }
+        });
+    }
+
+    private void onPhoneHeard(int run, PhoneGate.Tap tap, short[] pcm, boolean micFailed) {
+        capture = null;
+        if (bubble != null) bubble.setListening(false);
+        goForeground(false);
+        if (pcm == null) {
+            gate.issue(tap, false, "", false, SystemClock.uptimeMillis());   // burn the tap
+            endPhone(micFailed ? R.string.jenni_panel_busy : R.string.jenni_panel_nothing);
+            return;
+        }
+        setStatus(R.string.jenni_phone_checking);
+        final VoicePrint.Template owner = PhoneStore.voice(this);
+        new Thread(() -> {
+            VoicePrint.Check c = VoicePrint.verify(owner, pcm);
+            main.post(() -> { if (run == phoneRun) onVoiceChecked(run, tap, pcm, c); });
+        }, "jenni-voice-check").start();
+    }
+
+    private void onVoiceChecked(int run, PhoneGate.Tap tap, short[] pcm, VoicePrint.Check c) {
+        if (!c.passed) {
+            gate.issue(tap, false, "", false, SystemClock.uptimeMillis());   // burn the tap
+            if (!c.tooShort) PhoneStore.log(this, "आवाज़ नहीं पहचानी — रोका (Voice not recognised)", false);
+            endPhone(c.tooShort ? R.string.jenni_phone_short : R.string.jenni_phone_not_you);
+            return;
+        }
+        setStatus(R.string.jenni_panel_thinking);
+        transcriber = new PhoneTranscriber(this);
+        transcriber.run(pcm, voiceLang(this), new PhoneTranscriber.Done() {
+            @Override public void words(String text) { if (run == phoneRun) runPhoneCommand(tap, text); }
+            @Override public void failed(PhoneTranscriber.Reason why) {
+                if (run != phoneRun) return;
+                gate.issue(tap, false, "", false, SystemClock.uptimeMillis());
+                int msg;
+                switch (why) {
+                    case OWN_MIC:
+                    case UNSUPPORTED:
+                        msg = R.string.jenni_phone_own_mic;
+                        if (panel != null) panel.findViewById(R.id.jenni_phone).setVisibility(View.GONE);
+                        break;
+                    case NETWORK: msg = R.string.jenni_panel_network; break;
+                    case BUSY: msg = R.string.jenni_panel_busy; break;
+                    case NOTHING: msg = R.string.jenni_panel_nothing; break;
+                    default: msg = R.string.jenni_panel_error;
+                }
+                endPhone(msg);
+            }
+        });
+    }
+
+    /** The only caller of JenniPhoneService.run for a new command. */
+    private void runPhoneCommand(PhoneGate.Tap tap, String words) {
+        transcriber = null;
+        showPhoneText(words);
+        PhoneCommand cmd = PhoneGrammar.parse(words);
+        PhoneGate.Proof proof = gate.issue(tap, true, words, !phoneLocked(), SystemClock.uptimeMillis());
+        if (proof == null && cmd.kind != PhoneCommand.Kind.STOP) {
+            PhoneStore.log(this, "रोका: " + words + " (" + gate.lastRefusal() + ")", false);
+            endPhoneText("सुरक्षा जाँच ने रोका — कुछ नहीं किया (Safety check stopped it)");
+            return;
+        }
+        showResult(cmd, JenniPhoneService.run(this, gate, proof, cmd));
+    }
+
+    private void onYesTap() {
+        if (parked == null || parkedCmd == null) return;
+        main.removeCallbacks(dropConfirm);
+        PhoneGate.Tap yes = gate.tap(SystemClock.uptimeMillis());
+        PhoneGate.Proof p = gate.confirm(parked, yes, !phoneLocked(), SystemClock.uptimeMillis());
+        PhoneCommand cmd = parkedCmd;
+        parked = null;
+        parkedCmd = null;
+        showConfirm(false);
+        if (p == null) {
+            endPhoneText("समय निकल गया या फ़ोन लॉक — कुछ नहीं किया (Too late or locked, nothing done)");
+            return;
+        }
+        phoneBusy = true;
+        if (bubble != null) bubble.setPhoneMode(true);
+        showResult(cmd, JenniPhoneService.run(this, gate, p, cmd));
+    }
+
+    private void showResult(PhoneCommand cmd, JenniPhoneService.Result r) {
+        if (r.status == JenniPhoneService.Status.NEEDS_CONFIRM) {
+            parked = r.parked;
+            parkedCmd = cmd;
+            phoneBusy = false;
+            setStatusText(r.say);
+            showConfirm(true);
+            main.postDelayed(dropConfirm, PhoneGate.CONFIRM_TTL_MS);
+            return;
+        }
+        if (r.readOut != null && !r.readOut.isEmpty()) {
+            showPhoneText(r.readOut);
+            speak(r.readOut);
+        }
+        endPhoneText(r.say);
+    }
+
+    private void showConfirm(boolean on) {
+        if (panel == null) return;
+        panel.findViewById(R.id.jenni_confirm).setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    private void cancelConfirm() {
+        main.removeCallbacks(dropConfirm);
+        parked = null;
+        parkedCmd = null;
+        gate.clear();
+        showConfirm(false);
+        if (bubble != null) bubble.setPhoneMode(false);
+    }
+
+    /** Stop everything phone control has open: recording, words, a waiting "हाँ". */
+    private void cancelPhone() {
+        phoneRun++;
+        if (capture != null) { capture.cancel(); capture = null; }
+        if (transcriber != null) { transcriber.cancel(); transcriber = null; }
+        if (tts != null) { try { tts.stop(); } catch (Exception ignored) { /* idle */ } }
+        cancelConfirm();
+        phoneBusy = false;
+        if (bubble != null) { bubble.setPhoneMode(false); bubble.setListening(false); }
+    }
+
+    private void endPhone(int statusRes) {
+        endPhoneText(getString(statusRes));
+    }
+
+    private void endPhoneText(String status) {
+        phoneBusy = false;
+        if (bubble != null) { bubble.setPhoneMode(false); bubble.setListening(false); }
+        setStatusText(status);
+        goForeground(false);
+        scheduleDim();
+    }
+
+    /** Show phone words without making them something to send or copy. */
+    private void showPhoneText(String text) {
+        if (panel == null) return;
+        heard = "";
+        setHeard("");
+        if (text != null && !text.isEmpty()) {
+            TextView t = panel.findViewById(R.id.jenni_text);
+            t.setText(text);
+            t.setAlpha(1f);
+        }
+    }
+
+    private void speak(final String text) {
+        final Locale loc = "en-IN".equals(voiceLang(this)) ? new Locale("en", "IN") : new Locale("hi", "IN");
+        if (tts == null) {
+            tts = new TextToSpeech(this, status -> {
+                if (status == TextToSpeech.SUCCESS && tts != null) {
+                    tts.setLanguage(loc);
+                    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jenni-read");
+                }
+            });
+        } else {
+            tts.setLanguage(loc);
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jenni-read");
         }
     }
 }
