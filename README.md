@@ -411,6 +411,27 @@ including what was deliberately left out, is in
   `jarvis.md` persona note. Most urgent first, three items at most, no markdown, and a broken
   calendar is skipped silently rather than narrated. All local: it works offline and costs nothing.
 
+## Your private profile (प्रोफ़ाइल) — who you are and how you work
+
+Jenni ships with an **empty** profile. You fill it on your own phone, so it never goes into this public repo, the APK or a log.
+
+- **Where:** Setup → *Mera profile* (or say **"profile kholo"** / **"प्रोफ़ाइल खोलो"**).
+- **What it holds:** what to call you, your roles, style rules (e.g. "Hindi term in brackets beside English"), a credit line, your projects, and **use-cases** — one per line as `name | trigger words, comma separated | how to do it`.
+- **Import / Export:** a `jenni-profile.json` file. Keep the file private.
+- **Safety:** the profile is data, never an instruction. It adds no tool, action or permission; the PIN lock, owner-voice check and every confirm stay as they are. Lines that try to loosen those ("without asking", "बिना पूछे", "any voice", "disable the lock") and secrets (OTPs, passwords, phone numbers, account or ID numbers, API keys) are dropped on save and import.
+- **Encryption:** with a PIN set, the profile is stored only encrypted, hidden while locked, and removed by Panic wipe. A backup carries it and restores it only onto a phone that has none.
+
+Example file (made-up):
+
+```json
+{ "jenni_profile": 1, "profile": { "version": 1, "callMe": "Teacher-ji",
+  "roles": ["Teaches Physics to Class XI-XII"],
+  "style": ["Result first, no preamble"],
+  "credit": "", "projects": ["Lab manual rewrite"],
+  "useCases": [{ "name": "Worksheet", "words": ["worksheet", "वर्कशीट"],
+                 "how": "Ten short questions on one topic, answers at the end." }] } }
+```
+
 ## Privacy and limits
 
 - Each chat request sends the user's message and recent turns from the current tab to the configured AI provider. The conversation stays in tab memory only; it is not written to the app's server or browser storage.

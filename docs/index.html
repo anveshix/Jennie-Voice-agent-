@@ -554,6 +554,33 @@
       
           
     </details>
+    <details class="group" id="profileGroup">
+      <summary class="group__head">Mera profile (My profile) — private, sirf is phone par</summary>
+      <h3 class="sheet__sub">Profile</h3>
+          <div class="status" id="profileStatus"><span class="status__dot"></span><span id="profileStatusText">Profile khaali hai</span></div>
+          <p class="field-hint">Aap kaun hain, kaam kaisa pasand hai, aur roz ke kaam (use-cases). Ye sirf is phone par rehta hai — PIN ho to encrypted. App ke code me kisi ki profile nahi hoti. Ye sirf Jenni ke jawab ko shape karta hai: koi naya kaam, tap ya bhejna isse kabhi chalu nahi hota.</p>
+          <label class="label" for="profCallMe">Mujhe kya bulaye (How to address me)</label>
+          <input class="field" id="profCallMe" maxlength="40" autocomplete="off" placeholder="jaise: sir">
+          <label class="label" for="profRoles">Mera kaam (Roles) — ek line me ek</label>
+          <textarea class="field" id="profRoles" rows="3" spellcheck="false" placeholder="jaise: PGT Commerce, Classes XI-XII"></textarea>
+          <label class="label" for="profStyle">Kaam ka style (Style rules) — ek line me ek</label>
+          <textarea class="field" id="profStyle" rows="4" spellcheck="false" placeholder="jaise: Hindi term English ke saath brackets me"></textarea>
+          <label class="label" for="profCredit">Credit line (footer)</label>
+          <input class="field" id="profCredit" maxlength="120" autocomplete="off" placeholder="jaise: © Mera Naam">
+          <label class="label" for="profProjects">Mere projects — ek line me ek</label>
+          <textarea class="field" id="profProjects" rows="3" spellcheck="false" placeholder="naam — ek line ka parichay"></textarea>
+          <label class="label" for="profUseCases">Use-cases — har line: naam | trigger shabd, comma se | kaise karna hai</label>
+          <textarea class="field mono" id="profUseCases" rows="5" spellcheck="false" placeholder="MCQ bank | mcq, objective | CBSE pattern, answer key alag"></textarea>
+          <div class="row row--wrap">
+            <button class="btn btn--small btn--primary" type="button" id="btnProfileSave">Save profile</button>
+            <button class="btn btn--small" type="button" id="btnProfileImport">Import file</button>
+            <input aria-label="Profile file chuno" type="file" id="profileFile" accept="application/json,.json" hidden>
+            <button class="btn btn--small" type="button" id="btnProfileExport">Export</button>
+            <button class="btn btn--small btn--danger" type="button" id="btnProfileDelete">Profile mitao</button>
+          </div>
+          <p class="room-result" id="profileResult" role="status" aria-live="polite"></p>
+          <p class="field-hint">Bol kar bhi: <strong>"profile kholo"</strong>. PIN, OTP, phone number ya "bina puchhe kar do" jaisi line save nahi hoti.</p>
+    </details>
     <details class="group">
       <summary class="group__head">Memory, skills, journal, bot, backup</summary>
       <h3 class="sheet__sub">4. Memory</h3>
@@ -667,6 +694,7 @@
 <script src="./briefing.js"></script>
 <script src="./commands.js"></script>
 <script src="./session.js"></script>
+<script src="./profile.js"></script>
 <script src="./biometric.js"></script>
 <script src="./vocab.js"></script>
 <script src="./native.js"></script>

@@ -36,7 +36,8 @@
     memory: 'jenni_memory_v1', // durable facts about the user
     skills: 'jenni_skills_v1', // procedures learned from real chats
     episodes: 'jenni_episodes_v1', // one row per cleared chat
-    insights: 'jenni_insights_v1'  // habits distilled from those chats
+    insights: 'jenni_insights_v1', // habits distilled from those chats
+    profile: 'jenni_profile_v1'    // the owner's private profile + use-cases (profile.js); never in the code
   };
 
   const PRESETS = {
@@ -89,11 +90,12 @@
   const BIO = window.JENNI_BIO || null;                 // fingerprint / face unlock that wraps the PIN
   const NATIVE_API = window.JENNI_NATIVE || null;       // Android app: floating bubble, widgets, quick tile
   const HOME = window.JENNI_HOME || null;               // the start screen shown while the chat is empty
+  const PROFILE = window.JENNI_PROFILE || null;         // owner's private profile: data for the prompt, never an action path
 
   /* Long-term memory and learned skills. Both are plain localStorage data, so
      they show up in the UI, survive reloads and vanish on "Erase everything".
      Declared after AGENT, which they depend on. */
-  const SECURE_KEYS = [LS.chat, LS.drafts, LS.notes, LS.school, LS.wins, LS.activity, LS.summary, LS.actions, LS.evals, LS.memory, LS.skills, LS.episodes, LS.insights];
+  const SECURE_KEYS = [LS.chat, LS.drafts, LS.notes, LS.school, LS.wins, LS.activity, LS.summary, LS.actions, LS.evals, LS.memory, LS.skills, LS.episodes, LS.insights, LS.profile];
   const vault = new Map();          // decrypted JSON strings while unlocked
   const vaultQueue = {};            // per-key write chain (keeps writes in order)
   const secureStore = {
@@ -974,6 +976,13 @@
         text: userText, memories: loadNotes(), memoryLines: unifiedMemoryLines(userText),
         packs: CN ? CN.matchPacks(userText, loadPacks()) : [], team: readJson(LS.nmTeam, [])
       }));
+    }
+    if (PROFILE) {
+      const mine = loadProfile();
+      const block = PROFILE.promptBlock(mine);
+      if (block) sections.push({ id: 'profile', priority: 4, text: block });
+      const uses = PROFILE.useCaseBlock(PROFILE.matchUseCases(mine, userText, 2));
+      if (uses) sections.push({ id: 'usecases', priority: 5, text: uses });
     }
     const shortTerm = session ? session.block() : '';
     if (shortTerm) sections.push({ id: 'session', priority: 3, text: shortTerm });
@@ -2427,6 +2436,7 @@
       PERSONA.lines.join(' '),
       manner,
       'Ye ek live phone call hai. Ek-do chhote vaakya bolo, phir ruk jao taaki user bol sake. Lists, markdown, emoji — kuch nahi.',
+      PROFILE ? PROFILE.liveBlock(loadProfile()) : '',
       'Aaj: ' + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) + '.',
       'Never ask for or repeat API keys, passwords or personal identifiers.'
     ].join(' ');
@@ -3204,6 +3214,96 @@
     }
   }
 
+  /* ── Owner profile (profile.js) ───────────────────────────────────────────
+     Private to this phone: stored with the other encrypted data, shipped empty.
+     It only shapes the prompt; nothing here can send, tap or approve anything. */
+  function loadProfile() {
+    if (!PROFILE) return null;
+    return PROFILE.sanitize(secGet(LS.profile, null) || {}).profile;
+  }
+  /** Validate, save and report. Returns what was dropped, or null when locked. */
+  function saveProfile(raw) {
+    if (!PROFILE) return null;
+    if (security.enabled && !security.dataKey) return null;            // locked: never write
+    const result = PROFILE.sanitize(raw);
+    if (PROFILE.isEmpty(result.profile)) secureStore.removeItem(LS.profile);
+    else secSet(LS.profile, result.profile);
+    return result;
+  }
+  function profileFromForm() {
+    const lines = (id) => String(($(id) && $(id).value) || '').split(/\r?\n/);
+    return {
+      callMe: $('profCallMe').value,
+      roles: lines('profRoles'),
+      style: lines('profStyle'),
+      credit: $('profCredit').value,
+      projects: lines('profProjects'),
+      useCases: PROFILE.parseUseCaseLines($('profUseCases').value)
+    };
+  }
+  function paintProfile() {
+    if (!PROFILE || !$('profileGroup')) return;
+    const p = (security.enabled && !security.dataKey) ? PROFILE.template() : loadProfile();
+    $('profCallMe').value = p.callMe;
+    $('profRoles').value = PROFILE.linesOf(p.roles);
+    $('profStyle').value = PROFILE.linesOf(p.style);
+    $('profCredit').value = p.credit;
+    $('profProjects').value = PROFILE.linesOf(p.projects);
+    $('profUseCases').value = PROFILE.useCaseLines(p.useCases);
+    $('profileStatusText').textContent = PROFILE.summary(p);
+    $('profileStatus').classList.toggle('is-ok', !PROFILE.isEmpty(p));
+  }
+  function droppedNote(result) {
+    const n = result && result.dropped ? result.dropped.length : 0;
+    return n ? ` ${n} line hata di (niyam badalne wali ya secret jaisi).` : '';
+  }
+  function wireProfile() {
+    if (!PROFILE || !$('profileGroup')) return;
+    $('btnProfileSave').addEventListener('click', () => {
+      const result = saveProfile(profileFromForm());
+      if (!result) { setResult('profileResult', 'Pehle app kholo (unlock).', 'error'); return; }
+      paintProfile();
+      setResult('profileResult', 'Profile save ho gayi.' + droppedNote(result), result.dropped.length ? 'busy' : 'ok');
+    });
+    $('btnProfileImport').addEventListener('click', () => $('profileFile').click());
+    $('profileFile').addEventListener('change', (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (!file) return;
+      if (file.size > 200000) { setResult('profileResult', 'File bahut badi hai — ye profile file nahi lagti.', 'error'); return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const parsed = PROFILE.sanitize(String(reader.result || ''));
+        if (!parsed.ok || PROFILE.isEmpty(parsed.profile)) { setResult('profileResult', 'Is file me profile nahi mili.', 'error'); return; }
+        if (!PROFILE.isEmpty(loadProfile()) && !window.confirm('Phone par pehle se profile hai. Nayi file se badal dein?')) return;
+        const result = saveProfile(parsed.profile);
+        if (!result) { setResult('profileResult', 'Pehle app kholo (unlock).', 'error'); return; }
+        paintProfile();
+        setResult('profileResult', 'Profile import ho gayi: ' + PROFILE.summary(result.profile) + '.' + droppedNote(parsed), parsed.dropped.length ? 'busy' : 'ok');
+      };
+      reader.onerror = () => setResult('profileResult', 'File padhi nahi ja saki.', 'error');
+      reader.readAsText(file);
+    });
+    $('btnProfileExport').addEventListener('click', () => {
+      const p = loadProfile();
+      if (!p || PROFILE.isEmpty(p)) { setResult('profileResult', 'Profile khaali hai — export karne ko kuch nahi.', 'error'); return; }
+      const blob = new Blob([PROFILE.exportJson(p)], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'jenni-profile.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+      setResult('profileResult', 'Profile file download ho gayi. Ise kahin public mat daalna.', 'ok');
+    });
+    $('btnProfileDelete').addEventListener('click', () => {
+      if (security.enabled && !security.dataKey) { setResult('profileResult', 'Pehle app kholo (unlock).', 'error'); return; }
+      if (!window.confirm('Profile is phone se mit jayegi (memory aur notes nahi). Pakka?')) return;
+      secureStore.removeItem(LS.profile);
+      paintProfile();
+      setResult('profileResult', 'Profile mita di.', 'ok');
+    });
+  }
+
   /* ── Office desk ───────────────────────────────────────────────────────── */
   const OFFICE = window.JENNI_OFFICE;
   const SCHOOL_FIELDS = [['name', 'School ka naam'], ['address', 'Pata'], ['affiliation', 'CBSE affiliation no.'], ['udise', 'UDISE'], ['principal', 'Principal / signatory'], ['designation', 'Pad'], ['place', 'Jagah']];
@@ -3824,6 +3924,7 @@
       wins: secGet(LS.wins, []),
       activity: secGet(LS.activity, {}),
       packs: loadPacks(),
+      profile: loadProfile(),
       at: new Date().toISOString()
     };
   }
@@ -3879,6 +3980,11 @@
       saveNotes(list);
     }
     if (data.school && typeof data.school === 'object' && !loadSchool().name && data.school.name) saveSchool(Object.assign(loadSchool(), data.school));
+    /* Merge, never replace: a profile already on this phone wins over the backup's. */
+    if (PROFILE && data.profile && PROFILE.isEmpty(loadProfile())) {
+      const incoming = PROFILE.sanitize(data.profile).profile;
+      if (!PROFILE.isEmpty(incoming)) { saveProfile(incoming); restored += 1; }
+    }
     if (data.activity && typeof data.activity === 'object') {
       const mine = secGet(LS.activity, {});
       Object.keys(data.activity).forEach((k) => { if (Array.isArray(data.activity[k])) mine[k] = Array.from(new Set((mine[k] || []).concat(data.activity[k]))).sort().slice(-24); });
@@ -4002,7 +4108,7 @@
     if (name === 'setup') fillSetupForm();
     if (name === 'office') paintOffice();
     if (name === 'waiting') paintWaiting();
-    if (name === 'setup') { paintActionLog(); paintGrants(); paintNotes(); paintVoiceEngineForm(); }
+    if (name === 'setup') { paintActionLog(); paintGrants(); paintNotes(); paintVoiceEngineForm(); paintProfile(); }
     rememberScreen(name);
     if (!options.silent) setHash(name);
     paintTabs();
@@ -4167,7 +4273,7 @@
     security.dataKey = null;
     vault.clear();
     state.chat = []; state.drafts = []; state.notes = [];
-    paintChat(); paintDrafts(); paintNotes(); paintMemory();
+    paintChat(); paintDrafts(); paintNotes(); paintMemory(); paintProfile();
     $('app').hidden = true;
     $('gate').hidden = true;
     $('lockScreen').hidden = false;
@@ -4539,7 +4645,7 @@
      (RAM only, gone on lock). Replies follow the language the owner used.
      ---------------------------------------------------------------------- */
 
-  const SCREEN_LABEL = { drafts: 'Drafts', setup: 'Setup', drive: 'Drive', waiting: 'Intezaar', office: 'Office', chat: 'Chat', voice: 'Voice' };
+  const SCREEN_LABEL = { drafts: 'Drafts', setup: 'Setup', drive: 'Drive', waiting: 'Intezaar', office: 'Office', chat: 'Chat', voice: 'Voice', profile: 'Profile' };
 
   function recallText(lang) {
     const hi = lang === 'hi';
@@ -4657,6 +4763,7 @@
       case 'open': {
         if (cmd.screen === 'voice') { if (!voice.mode) startVoiceMode(); }
         else if (cmd.screen === 'chat') closeSheets();
+        else if (cmd.screen === 'profile') { openSheet('setup'); const group = $('profileGroup'); if (group) group.open = true; }
         else openSheet(cmd.screen);
         reply = say.open(SCREEN_LABEL[cmd.screen] || cmd.screen);
         break;
@@ -5565,6 +5672,7 @@
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') remindTick(); });
     }
     wireOffice();
+    wireProfile();
     wireAgentSettings();
     wireVoiceEngines();
     if ($('btnMemAdd') && BRAIN) {
