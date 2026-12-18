@@ -79,7 +79,8 @@
     [/^(?:intezaar|pending|waiting|approvals?|इंतज़ार|इंतजार)$/iu, 'waiting'],
     [/^(?:office|office\s+desk|ऑफिस)$/iu, 'office'],
     [/^(?:chat|चैट)$/iu, 'chat'],
-    [/^(?:voice|awaaz|आवाज़|आवाज|वॉइस)$/iu, 'voice']
+    [/^(?:voice|awaaz|आवाज़|आवाज|वॉइस)$/iu, 'voice'],
+    [/^(?:(?:mera|meri|my)\s+)?(?:profile|प्रोफ़ाइल|प्रोफाइल)$|^(?:मेरा|मेरी)\s+(?:प्रोफ़ाइल|प्रोफाइल)$/iu, 'profile']
   ];
   const OPEN = /^(?:(.+?)\s+(?:kholo|khol\s+do|open\s+karo|dikhao|par\s+jao|pe\s+jao|खोलो|खोल\s+दो|दिखाओ|पर\s+जाओ)|(?:open|go\s+to|show)\s+(?:the\s+)?(.+?))$/iu;
 
@@ -196,7 +197,7 @@
     '• "abhi ke liye yaad rakho …" — sirf is session tak (temporary memory)',
     '• "ise hamesha yaad rakho" — temporary baat ko permanent banao',
     '• "kya yaad hai" · "… bhool jao" · "yaad dilana …" (task / reminder)',
-    '• "lock karo" · "naya chat" · "drafts kholo" · "time kya hai"',
+    '• "lock karo" · "naya chat" · "drafts kholo" · "profile kholo" · "time kya hai"',
     'Baaki sab — notice, letter, lesson plan, question paper, result analysis, timetable — bas bol do, main bana dungi.'
   ].join('\n');
   const HELP_HI = [
@@ -205,7 +206,7 @@
     '• "अभी के लिए याद रखो …" — सिर्फ़ इस सेशन तक (temporary memory)',
     '• "इसे हमेशा याद रखो" — अस्थायी बात को स्थायी बनाओ',
     '• "क्या याद है" · "… भूल जाओ" · "… याद दिलाना" (task / reminder)',
-    '• "लॉक करो" · "नई चैट" · "ड्राफ्ट खोलो" · "कितने बजे हैं"',
+    '• "लॉक करो" · "नई चैट" · "ड्राफ्ट खोलो" · "प्रोफ़ाइल खोलो" · "कितने बजे हैं"',
     'बाकी सब — सूचना, पत्र, पाठ योजना, प्रश्न पत्र, परिणाम विश्लेषण, समय सारणी — बस बोलिए, मैं बना दूँगी।'
   ].join('\n');
 
