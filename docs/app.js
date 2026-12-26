@@ -5362,6 +5362,10 @@
     if (waiting.length && !native.toldLocked && $('lockScreen') && !$('lockScreen').hidden) {
       native.toldLocked = true;
       setResult('lockResult', 'PIN daalo — bubble se aaya kaam uske baad turant hoga.', 'busy');
+    } else if (waiting.length && !native.toldLocked && $('gate') && !$('gate').hidden) {
+      // brand-new phone: a widget / bubble request arrived before any key exists
+      native.toldLocked = true;
+      setResult('gateResult', 'Pehle key Save karo — bubble/widget wali baat uske baad turant hogi. (Save a key first; your bubble or widget request runs right after.)', 'busy');
     }
     if (!waiting.length) native.toldLocked = false;
   }
