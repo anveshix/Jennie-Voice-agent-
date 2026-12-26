@@ -211,6 +211,7 @@ test('user: brand-new phone, no key yet — a widget sentence waits for setup, n
     await sleep(200);
     assert.equal(p.fetches.length, 0, 'nothing goes anywhere before a key exists');
     assert.equal(p.chatText().includes('aaj ka homework'), false);
+    assert.match(p.$('gateResult').textContent, /Pehle key Save karo/, 'and the setup screen says the request runs after a key is saved');
   } finally { p.close(); }
 });
 
