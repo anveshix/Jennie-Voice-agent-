@@ -533,3 +533,7 @@ Voice input without browser speech recognition: Gemini (empty voice-to-text mode
 
 Known limits: a static site has no push server (see Task reminders); the Gemini audio route was verified with mocked responses, not a live Gemini call; Google calls were verified against mocked responses, not a live account; cross-device sync is backup/restore, not live.
 
+
+## Licence (लाइसेंस)
+
+From this commit on, Jenni is under a proprietary licence: all rights reserved by Paras Pranav (PP Developers). See [LICENSE](LICENSE). Earlier commits were published under CC0 1.0 and stay public domain. Third-party credits are in [CREDITS.md](CREDITS.md).
